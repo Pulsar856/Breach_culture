@@ -1,0 +1,27 @@
+{
+  "tick_rate": 10,
+  "energy": {
+    "start": 40,
+    "cap": 100,
+    "core_regen_per_s": 1.0,
+    "glucose_uptake_per_s": 0.5,
+    "glucose_to_energy": 4.0
+  },
+  "network": {
+    "base_cost": 4.0,
+    "cost_per_distance": 0.5,
+    "throughput_per_s": 6.0,
+    "climb_multiplier": 2.0,
+    "initial_reveal_radius": 3
+  },
+  "pioneer": { "cost": 10.0 },
+  "pseudopod": {
+    "tether": 6,
+    "reveal_radius": 2,
+    "step_cost": 0.2,
+    "step_interval_s": 0.2
+  },
+  "environment": { "off_range_factor": 0.25 },
+  "kinetics": { "floor": 0.1 },
+  "objectives": { "check_interval_ticks": 5 }
+}
