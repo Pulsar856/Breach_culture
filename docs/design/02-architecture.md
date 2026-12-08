@@ -15,7 +15,7 @@ La cible visuelle (pixel art + éclairage volumétrique + profondeur de champ + 
 | Web (Three.js / Babylon.js) | Continuité avec le MVP, partage par URL | Tout le pipeline lumière/DOF/pixel à écrire ; perfs mobiles | Seulement si le web est prioritaire |
 | Unreal 5 | Rendu au sommet (HD-2D d'Octopath a été fait sous Unreal) | Surdimensionné, C++/Blueprints, itération lente pour 1–2 personnes | Non |
 
-**Arbitrage** : Godot 4 en renderer **Forward+**, cible **desktop d'abord**. Le web passe au second plan : c'est la contrepartie directe de l'ambition graphique. **[Hyp. à valider]** : si la diffusion web/mobile est essentielle, il faut accepter un rendu dégradé (Compatibility) ou rester sur une 2D éclairée (Godot 2D + `PointLight2D` + normal maps) plutôt que du HD-2D.
+**Décision (validée le 2026-12-08)** : Godot 4 en renderer **Forward+**, cible **desktop d'abord**, HD-2D complet. Le web passe au second plan : c'est la contrepartie directe de l'ambition graphique. Un portage web/mobile ultérieur impliquerait un rendu dégradé (Compatibility).
 
 > Version : la branche 4.x est maintenue activement (4.6.x et 4.7.x publiées en 2026). Figer la dernière stable au démarrage et ne monter de version qu'entre deux jalons.
 

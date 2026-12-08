@@ -100,9 +100,16 @@ Graine de carte (bâtiments générés à partir de modules de salles) + lignée
 
 ---
 
-## 6. Questions ouvertes à trancher
+## 6. Décisions validées (Renaud, 2026-12-08)
 
-1. **Tension** : rester purement contemplatif (comme le MVP) ou ajouter une pression douce (ex. le cycle du bâtiment, une échéance de « matin ») ? Recommandation : contemplatif en chapitre 1, pression douce et optionnelle ensuite.
-2. **Contrôle** : gestion à distance (grille, gestes) comme le MVP, ou incarnation directe d'un front de l'organisme (plus *Carrion*) ? Recommandation : gestion + caméra proche, avec un « pseudopode » pilotable pour l'exploration.
-3. **Échelle** : un bâtiment, plusieurs étages ? Recommandation : un étage pour la tranche verticale.
-4. **Niveau de réalisme** : biologie plausible et simplifiée, présentée comme fiction (pas de souche réelle nommée).
+| # | Sujet | Décision |
+|---|---|---|
+| 1 | Tension | Contemplatif au chapitre 1 ; pression douce et optionnelle ensuite (cycle du bâtiment, échéance du « matin ») |
+| 2 | Contrôle | Gestion avec caméra proche + pseudopode pilotable pour l'exploration |
+| 3 | Échelle | Un étage pour la tranche verticale, puis plusieurs étages reliés par les gaines |
+| 4 | Réalisme | Biologie plausible et simplifiée, présentée comme fiction, sans souche réelle nommée |
+| 5 | Plateforme | Desktop d'abord, Godot 4 Forward+, HD-2D complet (cf. 02-architecture) |
+| 6 | Narration | Narration environnementale seule (cahiers, étiquettes, post-it, tableau blanc), pas de voix intérieure |
+| 7 | Verticalité | L'organisme grimpe (paillasses, étagères, gaines ; coût ×2), à valider sur la tranche verticale |
+
+Les marqueurs **[Hyp.]** correspondants ci-dessus (§1 cadrage, §5.2, §5.4) sont donc tranchés.
