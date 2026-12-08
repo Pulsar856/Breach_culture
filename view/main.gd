@@ -247,6 +247,12 @@ func _build_environment() -> void:
 	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = 0.02
 	env.volumetric_fog_albedo = Color("#bfe9ff")
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		# Rendu dégradé (web / GPU modestes) : pas de brouillard volumétrique ni de DOF ;
+		# le glow y surexpose la scène.
+		env.glow_enabled = false
+		env.volumetric_fog_enabled = false
+		env.ambient_light_energy = 0.15
 	var we := WorldEnvironment.new()
 	we.environment = env
 	var attrs := CameraAttributesPractical.new()
@@ -416,7 +422,7 @@ func _rebuild_mutations() -> void:
 	for id in data.mutations:
 		var m: Dictionary = data.mutations[id]
 		var b := Button.new()
-		b.text = "%s (%d)%s" % [data.text(m.name), m.cost, "  ✓" if world.mutations.has(id) else ""]
+		b.text = "%s (%d)%s" % [data.text(m.name), m.cost, "  [acquise]" if world.mutations.has(id) else ""]
 		b.disabled = not MutationsSystem.can_apply(world, id).ok
 		b.pressed.connect(func(): _report(world.apply_command({"type": "mutate", "id": id})))
 		_mut_box.add_child(b)
@@ -522,7 +528,7 @@ func _update_hud(delta: float) -> void:
 	var ol := PackedStringArray([data.text("ui.objectives")])
 	for o in data.objectives:
 		var done := world.objectives_done.has(o.id)
-		ol.append(("✓ " if done else "○ ") + data.text("obj." + o.id))
+		ol.append(("[x] " if done else "[  ] ") + data.text("obj." + o.id))
 		if not done and not o.get("hints", []).is_empty():
 			ol.append("     " + data.text(o.hints[0]))
 	_hud_objectives.text = "\n".join(ol)

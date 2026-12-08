@@ -1,0 +1,81 @@
+name: build
+
+# Exports Windows (zip autonome) et Web (navigateur, rendu dégradé).
+# - Sur chaque PR : artefacts téléchargeables depuis l'onglet Actions.
+# - Sur main : Release "latest" mise à jour + déploiement GitHub Pages
+#   (prérequis, une seule fois : Settings > Pages > Source = "GitHub Actions").
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot + export templates (Windows, Web)
+        run: |
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          curl -sSL -o tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          T="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$T"
+          unzip -oqj tpl.tpz templates/version.txt templates/windows_release_x86_64.exe \
+            templates/windows_release_x86_64_console.exe templates/web_nothreads_release.zip -d "$T"
+          rm tpl.tpz godot.zip
+      - name: Export
+        run: |
+          G="$RUNNER_TEMP/godot"
+          $G --headless --path . --import
+          mkdir -p export/windows export/web
+          $G --headless --path . --export-release "Windows" export/windows/BreachCulture.exe
+          $G --headless --path . --export-release "Web" export/web/index.html
+          test -s export/windows/BreachCulture.exe && test -s export/web/index.wasm
+      - name: Package Windows
+        run: |
+          cp tools/windows/*.bat tools/windows/LISEZMOI.txt export/windows/
+          (cd export/windows && zip -q -r ../../BreachCulture-windows-x64.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BreachCulture-windows-x64
+          path: export/windows/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BreachCulture-web
+          path: export/web/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: export/web
+      - name: Publish release "latest"
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest BreachCulture-windows-x64.zip --prerelease \
+            --title "Dernière version (main)" \
+            --notes "Build automatique de main ($GITHUB_SHA). Télécharger le zip, extraire, lancer BreachCulture.exe."
+
+  pages:
+    if: github.ref == 'refs/heads/main'
+    needs: export
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+permissions:
+  contents: write
