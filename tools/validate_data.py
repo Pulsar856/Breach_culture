@@ -154,9 +154,10 @@ def _check_locale(d: simlib.GameData, errors: list) -> None:
 
 # --- Atteignabilité --------------------------------------------------------------
 
-def reachable_cells(d: simlib.GameData, room: dict) -> set[tuple[int, int]]:
-    """Cases franchissables connectées au noyau (4-voisinage, escalade permise)."""
-    tiles = room["tiles"]
+def reachable_cells(d: simlib.GameData, room: dict, climb_up: bool = True) -> set[tuple[int, int]]:
+    """Cases franchissables connectées au noyau (4-voisinage). Sans `climb_up`, on ne peut
+    que rester au même niveau ou descendre (monter exige la ressource d'escalade)."""
+    tiles, levels = room["tiles"], room["levels"]
     h, w = len(tiles), len(tiles[0])
 
     def passable(x: int, y: int) -> bool:
@@ -168,7 +169,7 @@ def reachable_cells(d: simlib.GameData, room: dict) -> set[tuple[int, int]]:
         x, y = q.popleft()
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             n = (x + dx, y + dy)
-            if n not in seen and passable(*n):
+            if n not in seen and passable(*n) and (climb_up or int(levels[n[1]][n[0]]) <= int(levels[y][x])):
                 seen.add(n)
                 q.append(n)
     return seen
@@ -179,23 +180,29 @@ def check_reachability(d: simlib.GameData, errors: list) -> dict:
     mutations -> nouvelles souches -> nouvelles ressources -> nouveaux objectifs.
     Renvoie {room: [objectifs atteignables dans l'ordre]} pour le rapport."""
     report = {}
+    climb_res = d.balance.get("network", {}).get("climb_up_resource")
     for room in d.rooms.values():
-        cells = reachable_cells(d, room)
-        terrains = {room["legend"][room["tiles"][y][x]] for x, y in cells}
-        levels = {int(room["levels"][y][x]) for x, y in cells}
-        substrates = {d.terrains[t].get("substrate") for t in terrains} - {None}
         unlocked: set[str] = set()
         bought: set[str] = set()
         done: list[str] = []
         points = 0
         progress = True
+        res: set[str] = set()
+        n_cells = 0
         while progress:
             progress = False
+            cells = reachable_cells(d, room, climb_up=climb_res is None or climb_res in res)
+            if len(cells) > n_cells:
+                n_cells = len(cells)
+                progress = True
+            terrains = {room["legend"][room["tiles"][y][x]] for x, y in cells}
+            levels = {int(room["levels"][y][x]) for x, y in cells}
+            substrates = {d.terrains[t].get("substrate") for t in terrains} - {None}
             strains = {
                 s for sub in substrates for s in d.differentiation.get(sub, [])
                 if "requires" not in d.strains[s] or s in unlocked
             }
-            res = {d.strains[s]["produces"]["resource"] for s in strains if d.strains[s].get("produces")}
+            res = res | {d.strains[s]["produces"]["resource"] for s in strains if d.strains[s].get("produces")}
             grew = True
             while grew:
                 grew = False

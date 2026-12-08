@@ -41,6 +41,14 @@ static func extend(w: SimWorld, c: Vector2i) -> Dictionary:
 	if parent.x < 0:
 		return SimWorld.fail("not_adjacent")
 	var k := cost(w, c, parent)
+	# Monter exige de la matrice d'adhésion (EPS), en plus du coût d'escalade.
+	var up := w.level_at(c) - w.level_at(parent)
+	if up > 0:
+		var res := str(w.data.bal("network.climb_up_resource"))
+		var need := float(w.data.bal("network.climb_up_amount")) * up
+		if w.stocks.get(res, 0.0) < need - 1e-9:
+			return SimWorld.fail("climb_resource")
+		w.stocks[res] -= need
 	w.front.append({"cell": c, "paid": 0.0, "cost": k})
 	w.emit("front_added", {"cell": c, "cost": k})
 	return SimWorld.ok()
@@ -62,7 +70,7 @@ static func step(w: SimWorld, dt: float) -> void:
 			done.append(f)
 	for f in done:
 		w.front.erase(f)
-		w.network[w.idx(f.cell)] = 1
+		w.colonize(f.cell)
 		w.reveal(f.cell, 1)
 		w.emit("colonized", {"cell": f.cell})
 

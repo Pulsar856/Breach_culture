@@ -1,5 +1,14 @@
 [
-  { "id": "eps_matrix", "name": "loc:path.eps_matrix",
-    "inputs": { "glucose": 2, "water": 1 }, "output": "eps", "amount": 1,
-    "time": 5, "unlock": "induction" }
+  {
+    "id": "eps_matrix",
+    "name": "loc:path.eps_matrix",
+    "inputs": {
+      "glucose": 2,
+      "water": 1
+    },
+    "output": "eps",
+    "amount": 1,
+    "time": 15,
+    "unlock": "induction"
+  }
 ]

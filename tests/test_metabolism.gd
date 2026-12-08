@@ -4,7 +4,7 @@ const Metabolism := preload("res://sim/systems/metabolism.gd")
 
 
 func _activate(w: SimWorld, c: Vector2i, strain: String) -> void:
-	w.network[w.idx(c)] = 1
+	w.colonize(c)
 	w.units[w.idx(c)] = {"strain": strain, "state": "active", "progress": 0.0}
 
 
@@ -14,21 +14,23 @@ func test_pioneer_rules() -> void:
 	eq(w.apply_command({"type": "pioneer", "cell": [4, 3], "strain": "hydrophilic"}).reason, "strain_not_allowed")
 	check(w.apply_command({"type": "pioneer", "cell": [4, 3], "strain": "glycolytic"}).ok)
 	eq(w.apply_command({"type": "pioneer", "cell": [4, 3], "strain": "reserve"}).reason, "occupied")
-	near(w.energy, 40.0 - 10.0)
+	near(w.energy, bal("energy.start") - bal("pioneer.cost"))
 
 
 func test_differentiation_time() -> void:
 	var w := new_world()
 	w.apply_command({"type": "pioneer", "cell": [4, 3], "strain": "glycolytic"})
-	var n := run_until(w, func(x): return x.units[x.idx(Vector2i(4, 3))].state == "active", 200)
-	eq(n, 40, "4 s à 10 ticks/s dans un milieu favorable")
+	var t := float(w.data.strains.glycolytic.time)
+	var n := run_until(w, func(x): return x.units[x.idx(Vector2i(4, 3))].state == "active", 2000)
+	check(absi(n - int(t / w.dt)) <= 1, "%s s attendues, %d ticks" % [t, n])
 
 
 func test_production_rate_in_range() -> void:
 	var w := new_world()
 	w.induced["eps_matrix"] = 0.0  # réserve 2 glucose : le noyau n'y touche pas
-	_activate(w, Vector2i(4, 3), "glycolytic")
-	w.run(85)  # 8 s, période 4 s (+ marge flottante)
+	_activate(w, Vector2i(4, 3), "glycolytic")  # sur le noyau : dépôt direct
+	var period := float(w.data.strains.glycolytic.produces.period)
+	w.run(int(2.0 * period / w.dt) + 5)
 	near(w.stocks.glucose, 2.0, 1e-9)
 
 
@@ -39,8 +41,9 @@ func test_off_range_slows_not_kills() -> void:
 	near(w.env_factor("hydrophilic", c), 0.25)
 	near(w.env_factor("glycolytic", c), 1.0)
 	_activate(w, c, "hydrophilic")
-	w.run(125)  # 12 s × 0.25 / 3 s = 1 unité (marge pour l'accumulation flottante)
-	near(w.stocks.water, 1.0, 1e-9)
+	var period := float(w.data.strains.hydrophilic.produces.period)
+	w.run(int(period / 0.25 / w.dt) + 5)  # 1 unité à vitesse ×0.25 (case isolée : reste dans son tampon)
+	near(w.buffers.get(w.idx(c), {}).get("water", 0.0), 1.0, 1e-9)
 
 
 func test_kinetics_liebig() -> void:
@@ -72,7 +75,8 @@ func test_pathway_synthesis() -> void:
 	w.stocks.water = 1.0
 	w.step()  # induction
 	var n := run_until(w, func(x): return x.stocks.eps >= 1.0, 200)
-	check(n > 0 and n <= 51, "5 s à vitesse maximale : %d ticks" % n)
+	var t := float(w.data.pathways.eps_matrix.time)
+	check(n > 0 and n <= int(t / w.dt) + 1, "%s s à vitesse maximale : %d ticks" % [t, n])
 	near(w.stocks.water, 0.0)
 
 

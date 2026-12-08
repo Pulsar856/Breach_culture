@@ -1,22 +1,135 @@
 [
-  { "id": "pioneer", "name": "loc:strain.pioneer", "time": 0, "produces": null,
-    "env": { "temperature": [0, 3], "humidity": [0, 3], "light": [0, 3] },
-    "traits": [], "visual": { "color": "#fff3d6" }, "audio": { "note": 0 } },
-  { "id": "glycolytic", "name": "loc:strain.glycolytic", "time": 4,
-    "produces": { "resource": "glucose", "amount": 1, "period": 4 },
-    "env": { "temperature": [1, 3], "humidity": [1, 3] },
-    "traits": [], "visual": { "color": "#ffd27a" }, "audio": { "note": 2 } },
-  { "id": "reserve", "name": "loc:strain.reserve", "time": 6, "produces": null,
-    "env": { "temperature": [1, 3] },
-    "traits": [ { "id": "energy_cap", "amount": 25 } ],
-    "visual": { "color": "#f6a4a0" }, "audio": { "note": 4 } },
-  { "id": "hydrophilic", "name": "loc:strain.hydrophilic", "time": 4,
-    "produces": { "resource": "water", "amount": 1, "period": 3 },
-    "env": { "temperature": [1, 3], "humidity": [2, 3] },
-    "traits": [], "visual": { "color": "#a8e8ff" }, "audio": { "note": 5 } },
-  { "id": "cellulolytic", "name": "loc:strain.cellulolytic", "time": 6,
-    "produces": { "resource": "glucose", "amount": 1, "period": 6 },
-    "env": { "temperature": [1, 3], "humidity": [1, 3] },
+  {
+    "id": "pioneer",
+    "name": "loc:strain.pioneer",
+    "time": 0,
+    "produces": null,
+    "env": {
+      "temperature": [
+        0,
+        3
+      ],
+      "humidity": [
+        0,
+        3
+      ],
+      "light": [
+        0,
+        3
+      ]
+    },
+    "traits": [],
+    "visual": {
+      "color": "#fff3d6"
+    },
+    "audio": {
+      "note": 0
+    }
+  },
+  {
+    "id": "glycolytic",
+    "name": "loc:strain.glycolytic",
+    "time": 20,
+    "produces": {
+      "resource": "glucose",
+      "amount": 1,
+      "period": 8
+    },
+    "env": {
+      "temperature": [
+        1,
+        3
+      ],
+      "humidity": [
+        1,
+        3
+      ]
+    },
+    "traits": [],
+    "visual": {
+      "color": "#ffd27a"
+    },
+    "audio": {
+      "note": 2
+    }
+  },
+  {
+    "id": "reserve",
+    "name": "loc:strain.reserve",
+    "time": 25,
+    "produces": null,
+    "env": {
+      "temperature": [
+        1,
+        3
+      ]
+    },
+    "traits": [
+      {
+        "id": "energy_cap",
+        "amount": 25
+      }
+    ],
+    "visual": {
+      "color": "#f6a4a0"
+    },
+    "audio": {
+      "note": 4
+    }
+  },
+  {
+    "id": "hydrophilic",
+    "name": "loc:strain.hydrophilic",
+    "time": 20,
+    "produces": {
+      "resource": "water",
+      "amount": 1,
+      "period": 6
+    },
+    "env": {
+      "temperature": [
+        1,
+        3
+      ],
+      "humidity": [
+        2,
+        3
+      ]
+    },
+    "traits": [],
+    "visual": {
+      "color": "#a8e8ff"
+    },
+    "audio": {
+      "note": 5
+    }
+  },
+  {
+    "id": "cellulolytic",
+    "name": "loc:strain.cellulolytic",
+    "time": 30,
+    "produces": {
+      "resource": "glucose",
+      "amount": 1,
+      "period": 10
+    },
+    "env": {
+      "temperature": [
+        1,
+        3
+      ],
+      "humidity": [
+        1,
+        3
+      ]
+    },
     "requires": "cellulases",
-    "traits": [], "visual": { "color": "#e0c080" }, "audio": { "note": 7 } }
+    "traits": [],
+    "visual": {
+      "color": "#e0c080"
+    },
+    "audio": {
+      "note": 7
+    }
+  }
 ]

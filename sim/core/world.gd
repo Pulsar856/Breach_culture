@@ -13,8 +13,9 @@ const MetabolismSystem := preload("res://sim/systems/metabolism.gd")
 const ExplorationSystem := preload("res://sim/systems/exploration.gd")
 const ObjectivesSystem := preload("res://sim/systems/objectives.gd")
 const MutationsSystem := preload("res://sim/systems/mutations.gd")
+const TransportSystem := preload("res://sim/systems/transport.gd")
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 var data: GameData
@@ -31,6 +32,14 @@ var terrain: PackedStringArray
 var level: PackedInt32Array
 var revealed: PackedByteArray
 var network: PackedByteArray
+var thickness: PackedFloat64Array   # épaisseur des cordons (cases du réseau)
+var buffers: Dictionary = {}        # idx -> {resource: quantité en transit}
+var last_flux: Dictionary = {}      # idx -> flux du dernier cycle de transport (/s)
+# Dérivés (recalculés) : arbre de routage vers le noyau
+var parent: PackedInt32Array
+var depth: PackedInt32Array
+var route_order: Array = []
+var tree_dirty := true
 
 # Organisme
 var core: Vector2i
@@ -80,6 +89,8 @@ func _build_room(room: Dictionary) -> void:
 	level.resize(n)
 	revealed.resize(n)
 	network.resize(n)
+	thickness.resize(n)
+	thickness.fill(0.0)
 	revealed.fill(0)
 	network.fill(0)
 	for y in height:
@@ -89,7 +100,7 @@ func _build_room(room: Dictionary) -> void:
 			level[i] = int(levels[y][x])
 	core = Vector2i(int(room.core[0]), int(room.core[1]))
 	pseudopod = core
-	network[idx(core)] = 1
+	colonize(core)
 	reveal(core, int(data.bal("network.initial_reveal_radius")))
 
 
@@ -102,6 +113,7 @@ func step() -> void:
 	NetworkSystem.step(self, dt)
 	DifferentiationSystem.step(self, dt)
 	MetabolismSystem.step(self, dt)
+	TransportSystem.step(self, dt)
 	if tick % int(data.bal("objectives.check_interval_ticks")) == 0:
 		ObjectivesSystem.step(self)
 
@@ -187,6 +199,12 @@ func level_at(c: Vector2i) -> int:
 	return level[idx(c)]
 
 
+func colonize(c: Vector2i) -> void:
+	network[idx(c)] = 1
+	thickness[idx(c)] = float(data.bal("transport.thickness_init"))
+	tree_dirty = true
+
+
 func reveal(center: Vector2i, radius: int) -> void:
 	var newly := 0
 	for y in range(center.y - radius, center.y + radius + 1):
@@ -254,24 +272,28 @@ func to_dict() -> Dictionary:
 	keys.sort()
 	for k in keys:
 		var u: Dictionary = units[k]
-		unit_list.append([k, u.strain, u.state, u.progress])
+		unit_list.append([k, u.strain, u.state, fenc(u.progress)])
 	var front_list := []
 	for f in front:
-		front_list.append([f.cell.x, f.cell.y, f.paid, f.cost])
+		front_list.append([f.cell.x, f.cell.y, fenc(f.paid), fenc(f.cost)])
 	return {
 		"v": SAVE_VERSION,
 		"seed": seed_value,
 		"room": room_id,
 		"tick": tick,
 		"rng": rng.state,
-		"energy": energy,
+		"energy": fenc(energy),
 		"network": Marshalls.raw_to_base64(network),
 		"revealed": Marshalls.raw_to_base64(revealed),
+		"thickness": Marshalls.raw_to_base64(thickness.to_byte_array()),
+		"parent": Marshalls.raw_to_base64(parent.to_byte_array()),
+		"buffers": _sorted_buffers(),
+		"last_flux": _sorted_pairs(last_flux),
 		"front": front_list,
 		"units": unit_list,
-		"stocks": stocks.duplicate(),
+		"stocks": _fdict(stocks),
 		"seen": seen.keys(),
-		"induced": induced.duplicate(),
+		"induced": _fdict(induced),
 		"pseudopod": [pseudopod.x, pseudopod.y],
 		"pseudopod_cooldown": pseudopod_cooldown,
 		"mutation_points": mutation_points,
@@ -280,26 +302,75 @@ func to_dict() -> Dictionary:
 	}
 
 
+func _sorted_buffers() -> Array:
+	var out := []
+	var keys := buffers.keys()
+	keys.sort()
+	for k in keys:
+		out.append([k, _fdict(buffers[k])])
+	return out
+
+
+static func _sorted_pairs(d: Dictionary) -> Array:
+	var out := []
+	var keys := d.keys()
+	keys.sort()
+	for k in keys:
+		out.append([k, fenc(d[k])])
+	return out
+
+
+static func _fdict(d: Dictionary) -> Dictionary:
+	var out := {}
+	for k in d:
+		out[k] = fenc(d[k])
+	return out
+
+
+## Flottants sauvegardés bit à bit (hex IEEE 754) : le texte décimal du JSON
+## perd parfois le dernier ulp et casse le déterminisme après rechargement.
+static func fenc(x: float) -> String:
+	return PackedFloat64Array([x]).to_byte_array().hex_encode()
+
+
+static func fdec(v: Variant) -> float:
+	return (str(v)).hex_decode().decode_double(0)
+
+
 static func from_dict(game_data: GameData, d: Dictionary) -> SimWorld:
 	assert(int(d.v) == SAVE_VERSION, "migration de sauvegarde non implémentée")
 	var w := SimWorld.create(game_data, str(d.room), int(d.seed))
 	w.drain_events()
 	w.tick = int(d.tick)
 	w.rng.state = int(d.rng)
-	w.energy = float(d.energy)
+	w.energy = fdec(d.energy)
 	w.network = Marshalls.base64_to_raw(d.network)
 	w.revealed = Marshalls.base64_to_raw(d.revealed)
+	w.thickness = Marshalls.base64_to_raw(d.thickness).to_float64_array()
+	w.buffers = {}
+	for b in d.buffers:
+		var buf := {}
+		for r in b[1]:
+			buf[r] = fdec(b[1][r])
+		w.buffers[int(b[0])] = buf
+	w.last_flux = {}
+	for f in d.last_flux:
+		w.last_flux[int(f[0])] = fdec(f[1])
+	TransportSystem.rebuild_tree(w)
+	var saved_parent := Marshalls.base64_to_raw(d.parent).to_int32_array()
+	if saved_parent.size() == w.parent.size():
+		w.parent = saved_parent
 	w.front = []
 	for f in d.front:
-		w.front.append({"cell": Vector2i(int(f[0]), int(f[1])), "paid": float(f[2]), "cost": float(f[3])})
+		w.front.append({"cell": Vector2i(int(f[0]), int(f[1])), "paid": fdec(f[2]), "cost": fdec(f[3])})
 	for u in d.units:
-		w.units[int(u[0])] = {"strain": str(u[1]), "state": str(u[2]), "progress": float(u[3])}
+		w.units[int(u[0])] = {"strain": str(u[1]), "state": str(u[2]), "progress": fdec(u[3])}
 	for r in d.stocks:
-		w.stocks[r] = float(d.stocks[r])
+		w.stocks[r] = fdec(d.stocks[r])
 	for r in d.seen:
 		w.seen[r] = true
 	for p in d.induced:
-		w.induced[p] = float(d.induced[p])
+		w.induced[p] = fdec(d.induced[p])
 	w.pseudopod = Vector2i(int(d.pseudopod[0]), int(d.pseudopod[1]))
 	w.pseudopod_cooldown = int(d.pseudopod_cooldown)
 	for m in d.mutations:

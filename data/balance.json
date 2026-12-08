@@ -1,27 +1,55 @@
 {
   "tick_rate": 10,
   "energy": {
-    "start": 40,
+    "start": 30,
     "cap": 100,
-    "core_regen_per_s": 1.0,
-    "glucose_uptake_per_s": 0.5,
-    "glucose_to_energy": 4.0
+    "core_regen_per_s": 0.4,
+    "glucose_uptake_per_s": 0.3,
+    "glucose_to_energy": 5.0
   },
   "network": {
-    "base_cost": 4.0,
-    "cost_per_distance": 0.5,
-    "throughput_per_s": 6.0,
+    "base_cost": 6.0,
+    "cost_per_distance": 0.6,
+    "throughput_per_s": 1.5,
     "climb_multiplier": 2.0,
-    "initial_reveal_radius": 3
+    "initial_reveal_radius": 3,
+    "climb_up_resource": "eps",
+    "climb_up_amount": 1
   },
-  "pioneer": { "cost": 10.0 },
+  "pioneer": {
+    "cost": 15.0
+  },
   "pseudopod": {
     "tether": 6,
     "reveal_radius": 2,
     "step_cost": 0.2,
     "step_interval_s": 0.2
   },
-  "environment": { "off_range_factor": 0.25 },
-  "kinetics": { "floor": 0.1 },
-  "objectives": { "check_interval_ticks": 5 }
+  "environment": {
+    "off_range_factor": 0.25
+  },
+  "kinetics": {
+    "floor": 0.1
+  },
+  "objectives": {
+    "check_interval_ticks": 5
+  },
+  "storage": {
+    "cap": {
+      "glucose": 12,
+      "water": 8,
+      "eps": 10
+    }
+  },
+  "transport": {
+    "hop_interval_ticks": 3,
+    "flow_per_thickness": 1.0,
+    "cell_capacity": 3,
+    "thickness_init": 1.0,
+    "thickness_min": 0.3,
+    "thickness_max": 3.0,
+    "growth": 0.6,
+    "decay": 0.05,
+    "reroute_interval_ticks": 10
+  }
 }

@@ -28,7 +28,7 @@
   "obj.make_eps": "Produire 3 unités de matrice EPS",
   "obj.make_eps.h1": "Une voie s'induit quand la colonie a rencontré tous ses intrants.",
   "obj.reach_shelf": "Gagner l'étagère",
-  "obj.reach_shelf.h1": "L'étagère est deux niveaux plus haut que le sol.",
+  "obj.reach_shelf.h1": "Monter coûte de la matrice EPS : une par niveau.",
   "obj.digest_paper": "Digérer le papier",
   "obj.digest_paper.h1": "La mutation Cellulases rend le papier exploitable.",
   "room.bench_room": "Salle de paillasses",
@@ -56,5 +56,6 @@
   "reason.cooldown": "Patience",
   "reason.points": "Points insuffisants",
   "reason.requires": "Prérequis manquant",
-  "reason.unknown": "Inconnu"
+  "reason.unknown": "Inconnu",
+  "reason.climb_resource": "Monter exige 1 matrice EPS par niveau"
 }
