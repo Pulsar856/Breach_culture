@@ -1,0 +1,10 @@
+[
+  { "id": "cellulases", "branch": "metabolism", "name": "loc:mut.cellulases", "cost": 1, "requires": [],
+    "effects": [ { "type": "unlock_strain", "strain": "cellulolytic" } ] },
+  { "id": "thick_cords", "branch": "morphology", "name": "loc:mut.thick_cords", "cost": 1, "requires": [],
+    "effects": [ { "type": "multiply", "stat": "network.throughput_per_s", "value": 1.5 } ] },
+  { "id": "psychrotolerance", "branch": "physiology", "name": "loc:mut.psychrotolerance", "cost": 1, "requires": [],
+    "effects": [ { "type": "shift_range", "axis": "temperature", "delta": -1 } ] },
+  { "id": "climbing_matrix", "branch": "morphology", "name": "loc:mut.climbing_matrix", "cost": 1, "requires": ["thick_cords"],
+    "effects": [ { "type": "multiply", "stat": "network.climb_multiplier", "value": 0.75 } ] }
+]

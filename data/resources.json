@@ -1,0 +1,5 @@
+[
+  { "id": "glucose", "name": "loc:res.glucose", "kind": "solute", "color": "#f2e6a0" },
+  { "id": "water",   "name": "loc:res.water",   "kind": "solvent", "color": "#9fd8ff" },
+  { "id": "eps",     "name": "loc:res.eps",     "kind": "polymer", "color": "#c8f0a0" }
+]

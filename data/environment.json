@@ -1,0 +1,20 @@
+{
+  "axes": ["temperature", "humidity", "light", "nutrients"],
+  "levels": 4,
+  "terrains": [
+    { "id": "wall", "name": "loc:terrain.wall", "passable": false, "substrate": null,
+      "env": { "temperature": 1, "humidity": 0, "light": 0, "nutrients": 0 }, "color": "#141a26" },
+    { "id": "floor", "name": "loc:terrain.floor", "passable": true, "substrate": null,
+      "env": { "temperature": 1, "humidity": 1, "light": 1, "nutrients": 0 }, "color": "#2b3038" },
+    { "id": "bench", "name": "loc:terrain.bench", "passable": true, "substrate": null,
+      "env": { "temperature": 2, "humidity": 1, "light": 2, "nutrients": 0 }, "color": "#8a949e" },
+    { "id": "shelf", "name": "loc:terrain.shelf", "passable": true, "substrate": null,
+      "env": { "temperature": 2, "humidity": 0, "light": 1, "nutrients": 0 }, "color": "#5b6470" },
+    { "id": "agar", "name": "loc:terrain.agar", "passable": true, "substrate": "agar",
+      "env": { "temperature": 2, "humidity": 2, "light": 2, "nutrients": 3 }, "color": "#e8d690" },
+    { "id": "paper", "name": "loc:terrain.paper", "passable": true, "substrate": "cellulose",
+      "env": { "temperature": 2, "humidity": 1, "light": 1, "nutrients": 1 }, "color": "#efe6d2" },
+    { "id": "condensation", "name": "loc:terrain.condensation", "passable": true, "substrate": "water",
+      "env": { "temperature": 1, "humidity": 3, "light": 1, "nutrients": 0 }, "color": "#9fd8ff" }
+  ]
+}

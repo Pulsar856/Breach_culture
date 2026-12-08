@@ -1,0 +1,14 @@
+[
+  { "id": "first_form",   "chapter": 1, "type": "have_form",  "params": { "strain": "glycolytic" },
+    "reward": { "mutation_points": 1 }, "hints": ["loc:obj.first_form.h1"] },
+  { "id": "reach_floor",  "chapter": 1, "type": "reach_level", "params": { "level": 0 },
+    "reward": { "mutation_points": 1 }, "hints": ["loc:obj.reach_floor.h1"] },
+  { "id": "reach_water",  "chapter": 1, "type": "reach_terrain", "params": { "terrain": "condensation" },
+    "reward": { "mutation_points": 1 }, "hints": ["loc:obj.reach_water.h1"] },
+  { "id": "make_eps",     "chapter": 1, "type": "accumulate", "params": { "resource": "eps", "amount": 3 },
+    "reward": { "mutation_points": 1 }, "hints": ["loc:obj.make_eps.h1"] },
+  { "id": "reach_shelf",  "chapter": 1, "type": "reach_level", "params": { "level": 2 },
+    "reward": { "mutation_points": 1 }, "hints": ["loc:obj.reach_shelf.h1"] },
+  { "id": "digest_paper", "chapter": 1, "type": "have_form",  "params": { "strain": "cellulolytic" },
+    "reward": { "mutation_points": 1 }, "hints": ["loc:obj.digest_paper.h1"] }
+]
