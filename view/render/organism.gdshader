@@ -9,13 +9,13 @@
 shader_type spatial;
 render_mode blend_premul_alpha, depth_draw_always, cull_back, diffuse_burley, specular_schlick_ggx;
 
-uniform vec4 core_color : source_color = vec4(1.0, 0.824, 0.478, 1.0);   // #ffd27a
-uniform vec4 flesh_color : source_color = vec4(0.965, 0.643, 0.627, 1.0); // #f6a4a0
-uniform vec4 rim_color : source_color = vec4(1.0, 0.953, 0.839, 1.0);    // #fff3d6
-uniform vec4 pulse_color : source_color = vec4(1.0, 0.702, 0.353, 1.0);  // #ffb35a
+uniform vec4 core_color : source_color = vec4(1.0, 0.6, 0.84, 1.0);      // #ff9ad6 : cœur rose
+uniform vec4 flesh_color : source_color = vec4(0.91, 0.25, 0.5, 1.0);    // #e8407f : chair magenta (tranche sur la gélose jaune)
+uniform vec4 rim_color : source_color = vec4(1.0, 0.9, 0.96, 1.0);      // #ffe6f4
+uniform vec4 pulse_color : source_color = vec4(1.0, 0.6, 0.84, 1.0);     // #ff9ad6
 uniform float pulse_speed = 1.4;
 uniform float wobble = 0.025;
-uniform float base_alpha = 0.5;
+uniform float base_alpha = 0.78;
 
 uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform float tint_amount = 0.0;

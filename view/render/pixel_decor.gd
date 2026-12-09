@@ -7,6 +7,7 @@ extends Node3D
 
 const SPRITES := "res://assets/pixel/sprites/"
 const MANIFEST := "res://assets/pixel/manifest.json"
+const LAYOUT_PPU := 16.0   # décalages dx/dy des JSON de placement : pixels à 16 px par case
 const NIGHT_TINT := Color(1.0, 0.97, 1.0)
 
 var _manifest: Dictionary = {}
@@ -26,8 +27,8 @@ func build(room_offset: Vector2i, base_y: float, layout_path: String, ppu: float
 	for p in layout.props:
 		var c := Vector2i(int(p.c[0]), int(p.c[1]))
 		var y: float = base_y + (0.1 if p.get("floor", false) else surface_y.call(c))
-		var anchor := o + Vector3(c.x - 0.5 + float(p.get("dx", 0)) / ppu, 0.0, c.y + 0.5)
-		anchor.y = y - float(p.get("dy", 0)) / ppu
+		var anchor := o + Vector3(c.x - 0.5 + float(p.get("dx", 0)) / LAYOUT_PPU, 0.0, c.y + 0.5)
+		anchor.y = y - float(p.get("dy", 0)) / LAYOUT_PPU
 		_place(p.s, anchor, basis, ppu, true)
 
 
