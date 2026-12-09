@@ -28,6 +28,8 @@ var _net_nodes: Dictionary = {}       # idx -> MeshInstance3D
 var _front_nodes: Dictionary = {}     # idx -> MeshInstance3D
 var _unit_nodes: Dictionary = {}      # idx -> MeshInstance3D
 var _net_mat: StandardMaterial3D
+var _buf_nodes: Dictionary = {}       # idx -> perle de ressource en transit
+var _res_mats: Dictionary = {}
 var _front_mat: StandardMaterial3D
 var _strain_mats: Dictionary = {}
 
@@ -114,6 +116,8 @@ func _on_event(e: Dictionary) -> void:
 			_toast("Différenciation : " + data.text(data.strains[e.strain].name))
 		"mutated":
 			_rebuild_mutations()
+		"retracted":
+			_toast("Branche rétractée : +%.1f énergie" % e.refund)
 
 
 # --- Entrées -----------------------------------------------------------------------
@@ -126,7 +130,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT:
 				var c := _pick(ev.position)
 				if c.x >= 0:
-					_report(world.apply_command({"type": "extend", "cell": [c.x, c.y]}))
+					var kind := "retract" if ev.shift_pressed else "extend"
+					_report(world.apply_command({"type": kind, "cell": [c.x, c.y]}))
 			MOUSE_BUTTON_RIGHT:
 				_open_pioneer_menu(_pick(ev.position), ev.position)
 			MOUSE_BUTTON_WHEEL_UP:
@@ -331,6 +336,8 @@ func _build_actors() -> void:
 	_front_mat = _mat(Color("#fff3d6"), 0.6, 0.45)
 	for s in data.strains:
 		_strain_mats[s] = _mat(Color(data.strains[s].visual.color), 1.5)
+	for r in data.resources:
+		_res_mats[r] = _mat(Color(data.resources[r].color), 2.5)
 
 	_core_node = MeshInstance3D.new()
 	var sm := SphereMesh.new()
@@ -442,21 +449,48 @@ func _refresh_fog() -> void:
 
 func _refresh_dynamic(delta: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
-	# Réseau colonisé
+	# Réseau colonisé : un nœud par case + un cordon vers son parent (largeur ∝ épaisseur,
+	# émission ∝ flux : les cordons qui transportent « s'allument »).
 	for i in world.network.size():
 		if world.network[i] == 1 and not _net_nodes.has(i):
-			var c := Vector2i(i % world.width, i / world.width)
-			var mi := MeshInstance3D.new()
-			var b := BoxMesh.new()
-			b.size = Vector3(0.9, 0.12, 0.9)
-			mi.mesh = b
-			mi.material_override = _net_mat
-			mi.position = _cell_pos(c) + Vector3(0, 0.06, 0)
-			add_child(mi)
-			_net_nodes[i] = mi
+			_net_nodes[i] = _make_cord(i)
 			if _front_nodes.has(i):
 				_front_nodes[i].queue_free()
 				_front_nodes.erase(i)
+	for i in _net_nodes.keys():
+		if world.network[i] == 0:
+			_net_nodes[i].queue_free()
+			_net_nodes.erase(i)
+			continue
+		_update_cord(i, t)
+	# Ressources en transit (une perle par case, couleur de la ressource dominante)
+	for i in _buf_nodes.keys():
+		if not world.buffers.has(i):
+			_buf_nodes[i].queue_free()
+			_buf_nodes.erase(i)
+	for i in world.buffers:
+		var b: Dictionary = world.buffers[i]
+		var best := ""
+		var amt := 0.0
+		var tot := 0.0
+		for r in b:
+			tot += b[r]
+			if b[r] > amt:
+				amt = b[r]
+				best = r
+		if not _buf_nodes.has(i):
+			var mi := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.12
+			sm.height = 0.24
+			mi.mesh = sm
+			add_child(mi)
+			_buf_nodes[i] = mi
+		var bn: MeshInstance3D = _buf_nodes[i]
+		bn.material_override = _res_mats[best]
+		var c := Vector2i(i % world.width, i / world.width)
+		bn.position = _cell_pos(c) + Vector3(0, 0.22 + 0.04 * sin(t * 4.0 + i), 0)
+		bn.scale = Vector3.ONE * clampf(0.6 + 0.4 * tot, 0.6, 1.8)
 	# Front de croissance (échelle = part payée)
 	var live := {}
 	for f in world.front:
@@ -504,6 +538,56 @@ func _refresh_dynamic(delta: float) -> void:
 		_hover_node.position = _cell_pos(_hover_cell) + Vector3(0, 0.02, 0)
 
 
+func _make_cord(i: int) -> Node3D:
+	var root := Node3D.new()
+	var c := Vector2i(i % world.width, i / world.width)
+	root.position = _cell_pos(c)
+	var mat := _net_mat.duplicate() as StandardMaterial3D
+	var blob := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.22
+	bm.bottom_radius = 0.28
+	bm.height = 0.1
+	blob.mesh = bm
+	blob.material_override = mat
+	blob.position.y = 0.05
+	root.add_child(blob)
+	var seg := MeshInstance3D.new()
+	var sb := BoxMesh.new()
+	sb.size = Vector3(1, 0.08, 1)
+	seg.mesh = sb
+	seg.material_override = mat
+	seg.name = "Seg"
+	root.add_child(seg)
+	root.set_meta("mat", mat)
+	add_child(root)
+	return root
+
+
+func _update_cord(i: int, t: float) -> void:
+	var root: Node3D = _net_nodes[i]
+	var seg: MeshInstance3D = root.get_node("Seg")
+	var p: int = world.parent[i] if i < world.parent.size() else -1
+	var d: float = world.thickness[i]
+	var mat: StandardMaterial3D = root.get_meta("mat")
+	var flux := float(world.last_flux.get(i, 0.0))
+	mat.emission_energy_multiplier = 0.4 + 2.5 * clampf(flux, 0.0, 1.0) * (0.6 + 0.4 * sin(t * 6.0 - i * 0.7))
+	if p < 0:
+		seg.visible = false
+		return
+	seg.visible = true
+	var pc := Vector2i(p % world.width, p / world.width)
+	var a := Vector3(0, 0.05, 0)
+	var b := _cell_pos(pc) - root.position + Vector3(0, 0.05, 0)
+	var mid := (a + b) * 0.5
+	var len := a.distance_to(b)
+	var w := 0.1 + 0.12 * d
+	seg.position = mid
+	seg.scale = Vector3(w, 1.0 + 0.4 * d, len)
+	if len > 0.001:
+		seg.look_at(root.position + b, Vector3.UP if absf((b - a).normalized().y) < 0.99 else Vector3.RIGHT)
+
+
 func _update_camera(delta: float) -> void:
 	var focus := _pseudopod.position
 	if _bot != null and not world.front.is_empty():
@@ -519,7 +603,7 @@ func _update_hud(delta: float) -> void:
 	lines.append("%s : %d / %d" % [data.text("ui.energy"), int(world.energy), int(world.energy_cap())])
 	var st := PackedStringArray()
 	for r in data.resources:
-		st.append("%s %.1f" % [data.text(data.resources[r].name), world.stocks[r]])
+		st.append("%s %.1f/%d" % [data.text(data.resources[r].name), world.stocks[r], int(data.bal("storage.cap").get(r, 0))])
 	lines.append("%s : %s" % [data.text("ui.stocks"), "  ·  ".join(st)])
 	var sp := data.text("ui.paused") if speed_idx == 0 else "×%d" % SPEEDS[speed_idx]
 	lines.append("%s : %s   ·   t = %ds" % [data.text("ui.speed"), sp, int(world.tick * world.dt)])
@@ -538,6 +622,9 @@ func _update_hud(delta: float) -> void:
 		var info := "%s · niveau %d" % [data.text(world.terrain_def(c).name), world.level_at(c)]
 		if not world.is_revealed(c):
 			info = data.text("reason.not_revealed")
+		elif world.is_network(c) and Input.is_key_pressed(KEY_SHIFT):
+			var pv := NetworkSystem.retract_preview(world, c)
+			info += " · " + ("rétracter %d case(s), +%.1f énergie" % [pv.cells.size(), pv.refund] if pv.ok else data.text("reason." + pv.reason))
 		elif not world.is_network(c):
 			var parent := NetworkSystem.best_parent(world, c)
 			if parent.x >= 0:

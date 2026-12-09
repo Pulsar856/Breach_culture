@@ -31,5 +31,7 @@ jobs:
         run: ./godot --headless --path . --import
       - name: Headless simulation tests
         run: ./godot --headless --path . -s res://tests/run_tests.gd
+      - name: Balance report (chapitre 1, joueur scripté)
+        run: ./godot --headless --path . -s res://tools/balance_report.gd -- --seeds=3
       - name: Main scene smoke test
         run: ./godot --headless --path . --quit-after 120 2>&1 | tee smoke.log; ! grep -E "SCRIPT ERROR|Parse Error" smoke.log

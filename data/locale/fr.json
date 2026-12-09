@@ -28,7 +28,7 @@
   "obj.make_eps": "Produire 3 unités de matrice EPS",
   "obj.make_eps.h1": "Une voie s'induit quand la colonie a rencontré tous ses intrants.",
   "obj.reach_shelf": "Gagner l'étagère",
-  "obj.reach_shelf.h1": "L'étagère est deux niveaux plus haut que le sol.",
+  "obj.reach_shelf.h1": "Monter coûte de la matrice EPS : une par niveau.",
   "obj.digest_paper": "Digérer le papier",
   "obj.digest_paper.h1": "La mutation Cellulases rend le papier exploitable.",
   "room.bench_room": "Salle de paillasses",
@@ -39,7 +39,7 @@
   "ui.objectives": "Objectifs",
   "ui.mutations": "Mutations",
   "ui.stocks": "Réserves",
-  "ui.help": "Clic gauche : étendre le réseau · Clic droit : poser une pionnière · ZQSD/flèches : pseudopode · Molette : zoom · Espace : pause · +/- : vitesse",
+  "ui.help": "Clic gauche : étendre · Maj + clic : rétracter une branche · Clic droit : pionnière · ZQSD/flèches : pseudopode · Molette : zoom · Espace : pause · +/- : vitesse",
   "ui.paused": "Pause",
   "ui.speed": "Vitesse",
   "reason.not_adjacent": "Doit toucher le réseau",
@@ -56,5 +56,8 @@
   "reason.cooldown": "Patience",
   "reason.points": "Points insuffisants",
   "reason.requires": "Prérequis manquant",
-  "reason.unknown": "Inconnu"
+  "reason.unknown": "Inconnu",
+  "reason.climb_resource": "Monter exige 1 matrice EPS par niveau",
+  "reason.core": "Le noyau ne se rétracte pas",
+  "reason.has_units": "Une forme différenciée tient cette branche"
 }

@@ -61,6 +61,15 @@ class ValidateTest(unittest.TestCase):
         errors, _ = validate_data.validate(self.data)
         self.assertTrue(any("reach_water" in e for e in errors), errors)
 
+    def test_climbing_requires_climb_resource(self):
+        # Sans voie produisant l'EPS, impossible de remonter : étagère et papier inaccessibles.
+        self._edit("pathways.json", lambda d: d.clear())
+        errors, _ = validate_data.validate(self.data)
+        joined = " ".join(errors)
+        for oid in ("make_eps", "reach_shelf", "digest_paper"):
+            self.assertIn(oid, joined)
+        self.assertNotIn("reach_water", joined)
+
     def test_mutation_cycle_detected(self):
         def cycle(ms):
             for m in ms:

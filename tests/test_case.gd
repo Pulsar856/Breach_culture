@@ -31,6 +31,11 @@ static func game_data() -> GameData:
 	return _data
 
 
+## Raccourci vers balance.json.
+static func bal(path: String) -> float:
+	return float(game_data().bal(path))
+
+
 static func new_world(seed_value: int = 42) -> SimWorld:
 	return SimWorld.create(game_data(), "bench_room", seed_value)
 

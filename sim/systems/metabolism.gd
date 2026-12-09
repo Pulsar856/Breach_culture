@@ -1,4 +1,6 @@
 extends RefCounted
+
+const Transport := preload("res://sim/systems/transport.gd")
 ## Production des formes actives, voies induites, budget énergétique du noyau.
 ##
 ## Ordre dans un tick : production -> exposition/induction -> voies -> noyau.
@@ -26,8 +28,11 @@ static func _produce(w: SimWorld, dt: float) -> void:
 		var c := Vector2i(k % w.width, k / w.width)
 		u.progress += dt * w.env_factor(u.strain, c) / float(p.period)
 		while u.progress >= 1.0:
+			# Rétro-inhibition : si le tampon local est plein, la production attend.
+			if not Transport.deposit(w, k, p.resource, float(p.amount)):
+				u.progress = 1.0
+				break
 			u.progress -= 1.0
-			w.stocks[p.resource] += float(p.amount)
 			w.emit("produced", {"cell": c, "resource": p.resource, "amount": p.amount})
 
 
@@ -69,7 +74,8 @@ static func _run_pathways(w: SimWorld, dt: float) -> void:
 	for pid in ids:
 		var p: Dictionary = w.data.pathways[pid]
 		var prog: float = minf(w.induced[pid] + dt * kinetics(w, p) / float(p.time), 1.0)
-		if prog >= 1.0 and _has_inputs(w, p):
+		var full: bool = w.stocks[p.output] + float(p.get("amount", 1)) > Transport.stock_cap(w, p.output) + 1e-9
+		if prog >= 1.0 and _has_inputs(w, p) and not full:
 			for r in p.inputs:
 				w.stocks[r] -= float(p.inputs[r])
 			w.stocks[p.output] += float(p.get("amount", 1))

@@ -10,7 +10,9 @@ Squelette de la tranche verticale (jalon 1 de `02-architecture.md` §8 + premiè
 - `data/` : tout le contenu et l'équilibrage en JSON (1 salle, 7 terrains, 3 ressources, 5 formes, 1 voie, 4 mutations, 6 objectifs).
 - `view/` : une salle jouable (Godot 4.7.2, Forward+), rendu provisoire en boîtes + lumières.
 - `tests/` : tests headless GDScript, dont une partie scriptée du chapitre 1 (déterminisme, replay, sauvegarde).
-- `tools/` : validateur Python des données (schéma, références, atteignabilité des objectifs).
+- `tools/` : validateur Python des données (schéma, références, atteignabilité des objectifs, y compris la contrainte d'escalade) ; `balance_report.gd` (temps de chaque objectif pour un joueur scripté optimal).
+
+Incrément 2 : les ressources circulent réellement dans les cordons (latence ∝ distance, débit ∝ épaisseur), les cordons s'adaptent à l'usage (dD/dt = g·flux − k·(D − D_min)), les stocks du noyau sont plafonnés avec rétro-inhibition des productrices, monter d'un niveau consomme 1 EPS. Chapitre 1 : ~7,5 min pour le joueur scripté (cible humaine ~15 min).
 
 ## Lancer
 
@@ -22,10 +24,11 @@ godot --path . -- --autoplay            # démo : un joueur scripté termine le 
 godot --headless --path . --import      # une fois : génère le cache des classes
 godot --headless --path . -s res://tests/run_tests.gd   # tests de simulation
 python3 tools/validate_data.py          # validation des données
+godot --headless --path . -s res://tools/balance_report.gd -- --seeds=5   # rapport d'équilibrage
 python3 -m unittest discover -s tools/tests             # tests des outils
 ```
 
-Commandes : clic gauche = étendre le réseau ; clic droit sur un substrat = poser une pionnière (choix de la forme) ; ZQSD / WASD / flèches = pseudopode ; molette = zoom ; Espace = pause ; +/- = vitesse.
+Commandes : clic gauche = étendre le réseau ; Maj + clic = rétracter une branche (50 % de l'énergie rendue) ; clic droit sur un substrat = poser une pionnière (choix de la forme) ; ZQSD / WASD / flèches = pseudopode ; molette = zoom ; Espace = pause ; +/- = vitesse.
 
 Export : inclure les JSON (`Filters to export non-resource files` : `data/*.json, data/rooms/*.json, data/locale/*.json`).
 
