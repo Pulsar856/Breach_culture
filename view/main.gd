@@ -11,22 +11,29 @@ const MutationsSystem := preload("res://sim/systems/mutations.gd")
 const SURFACE_SHADER := preload("res://view/render/lab_surface.gdshader")
 const ORGANISM_SHADER := preload("res://view/render/organism.gdshader")
 const HOVER_SHADER := preload("res://view/render/hover_ring.gdshader")
-const POST_SHADER := preload("res://view/render/post.gdshader")
+const PRESENT_SHADER := preload("res://view/render/pixel_present.gdshader")
+const PALETTE_TEX := preload("res://assets/pixel/palette.png")
 const LabDressing := preload("res://view/render/lab_dressing.gd")
+const PixelDecor := preload("res://view/render/pixel_decor.gd")
 ## Terrain -> [motif du shader de surface, auto-éclairement, couleur forcée ou ""].
 ## Les substrats luisent faiblement : ils restent lisibles dans la pénombre.
 const TERRAIN_LOOK := {
-	"floor": [0, 0.0, "#4a5260"], "cold_floor": [0, 0.0, ""],
-	"bench": [1, 0.0, "#76808c"], "shelf": [2, 0.0, ""], "cold_shelf": [2, 0.0, ""],
-	"agar": [3, 0.22, ""], "cold_agar": [3, 0.18, ""],
-	"paper": [4, 0.10, ""], "starch": [4, 0.10, ""],
-	"condensation": [5, 0.25, ""], "frost": [5, 0.2, ""],
-	"wall": [6, 0.0, "#3a4352"], "duct": [7, 0.0, ""],
+	# terrain: [motif, auto-éclairement, couleur forcée, texture dessus, texture côtés, variantes]
+	"floor": [0, 0.0, "#4a5260", "floor_panels", "", 4], "cold_floor": [0, 0.0, ""],
+	"bench": [1, 0.0, "#76808c", "bench_top", "bench_front", 1],
+	"shelf": [2, 0.0, "", "floor_grate", "bench_front", 1], "cold_shelf": [2, 0.0, ""],
+	"agar": [3, 0.22, "", "agar", "bench_front", 1], "cold_agar": [3, 0.18, ""],
+	"paper": [4, 0.10, "", "paper", "bench_front", 1], "starch": [4, 0.10, ""],
+	"condensation": [5, 0.25, "", "condensation", "", 1], "frost": [5, 0.2, ""],
+	"wall": [6, 0.0, "#3a4352", "wall", "wall", 1], "duct": [7, 0.0, "", "hazard", "", 1],
 }
 const REVEAL_FADE_S := 0.5
 const CORD_TINT := Color("#ffbf47")   # jaune « plasmode » des cordons
 
-const LEVEL_H := 0.6
+const LEVEL_H := 0.9    # relief exagéré : une paillasse se lit en vue plongeante
+const PPU := 16.0       # pixels (bas-résolution) par unité de monde = par case
+const CAM_PITCH := 45.0 # vue plongeante 3/4
+const ZOOMS := [3, 4, 5, 6]   # facteurs d'agrandissement entiers (pixel art net)
 const FLOOR_H := 3.0   # écart vertical entre étages (diorama en gradins)
 const WALL_H := 1.8
 const SPEEDS := [0, 1, 2, 4, 8]
@@ -59,7 +66,9 @@ var _res_mats: Dictionary = {}
 
 var _camera: Camera3D
 var _cam_target := Vector3.ZERO
-var _cam_dist := 20.0
+var _zoom_idx := 1                    # ZOOMS[_zoom_idx] : un pixel de rendu = N pixels écran
+var _sub: SubViewport                 # rendu 3D bas-résolution (monde partagé avec la racine)
+var _present: TextureRect             # affichage agrandi + palette
 var _pseudopod: MeshInstance3D
 var _core_node: Node3D
 var _hover_node: MeshInstance3D
@@ -71,7 +80,7 @@ var _hud_hover: Label
 var _hud_toast: Label
 var _markers: Array = []              # repères de l'objectif en cours
 var _marker_obj := ""
-var _marker_mat: StandardMaterial3D
+var _marker_mat: ShaderMaterial
 var _toast_time := 0.0
 var _mut_box: VBoxContainer
 var _popup: PopupMenu
@@ -118,8 +127,10 @@ func _ready() -> void:
 		elif a.begins_with("--hover="):   # captures : simule le survol d'une case
 			var hv := a.trim_prefix("--hover=").split_floats(",")
 			_hover_cell = Vector2i(int(hv[0]), int(hv[1]))
-		elif a.begins_with("--cam-dist="):
-			_cam_dist = float(a.trim_prefix("--cam-dist="))
+		elif a == "--no-palette":       # diagnostic : présentation sans réduction de palette
+			(_present.material as ShaderMaterial).set_shader_parameter("mix_original", 1.0)
+		elif a.begins_with("--zoom="):   # facteur entier 3..6 (captures)
+			_set_zoom(ZOOMS.find(int(a.trim_prefix("--zoom="))))
 		elif a.begins_with("--cam-focus="):
 			var xz := a.trim_prefix("--cam-focus=").split_floats(",")
 			_cam_focus_override = Vector3(xz[0], 0.7, xz[1])
@@ -210,9 +221,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				_open_pioneer_menu(_pick(ev.position), ev.position)
 			MOUSE_BUTTON_WHEEL_UP:
-				_cam_dist = maxf(_cam_dist - 1.0, 6.0)
+				_set_zoom(_zoom_idx + 1)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				_cam_dist = minf(_cam_dist + 1.0, 30.0)
+				_set_zoom(_zoom_idx - 1)
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		match ev.keycode:
 			KEY_E:
@@ -277,6 +288,7 @@ func _report(res: Dictionary) -> void:
 
 ## Lancer de rayon analytique sur les plans de niveau (du plus haut au plus bas).
 func _pick(screen: Vector2) -> Vector2i:
+	screen /= float(ZOOMS[_zoom_idx])   # coordonnées écran -> pixels du rendu bas-résolution
 	var o := _camera.project_ray_origin(screen)
 	var d := _camera.project_ray_normal(screen)
 	if absf(d.y) < 1e-4:
@@ -322,10 +334,12 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#06080d")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#3d5a86")
-	env.ambient_light_energy = 0.6
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.3
+	# Pixel art : les textures sont déjà à leurs couleurs de palette. Mappage linéaire et ambiance
+	# violette assez forte pour qu'elles restent lisibles ; les lumières ajoutent les accents.
+	env.ambient_light_color = Color("#8c7ad8")
+	env.ambient_light_energy = 0.95
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
 	env.glow_intensity = 0.7
 	env.glow_bloom = 0.04
@@ -344,14 +358,11 @@ func _build_environment() -> void:
 		# les cônes de lumière additifs (lab_dressing) prennent le relais.
 		env.glow_intensity = 0.4
 		env.ambient_light_energy = 0.35
-		env.tonemap_exposure = 0.85
+		env.tonemap_exposure = 0.9
 	var we := WorldEnvironment.new()
 	we.environment = env
-	# Effet maquette : flou d'avant-plan et d'arrière-plan, plan de jeu net (réglé par la caméra).
+	# Pas de flou de profondeur : en pixel art, il « bave ». La profondeur passe par la lumière.
 	_cam_attrs = CameraAttributesPractical.new()
-	_cam_attrs.dof_blur_far_enabled = not _compat
-	_cam_attrs.dof_blur_near_enabled = not _compat
-	_cam_attrs.dof_blur_amount = 0.06
 	we.camera_attributes = _cam_attrs
 	add_child(we)
 
@@ -363,21 +374,54 @@ func _build_environment() -> void:
 	moon.rotation_degrees = Vector3(-55, -30, 0)
 	add_child(moon)
 
+	# Rendu pixel art : la caméra vit dans un SubViewport bas-résolution qui partage le monde 3D
+	# de la scène ; l'image est agrandie d'un facteur entier (sans lissage) et ramenée à la palette.
+	_sub = SubViewport.new()
+	_sub.world_3d = get_world_3d()
+	_sub.msaa_3d = Viewport.MSAA_DISABLED
+	_sub.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	_sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_sub)
 	_camera = Camera3D.new()
-	_camera.fov = 30.0
-	add_child(_camera)
-
-	# Post-traitement 2D sous le HUD (le HUD reste net et sans grain).
-	var post_layer := CanvasLayer.new()
-	post_layer.layer = 0
-	var rect := ColorRect.new()
-	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_camera.near = 0.5
+	_camera.far = 200.0
+	_sub.add_child(_camera)
+	var layer := CanvasLayer.new()
+	layer.layer = 0
+	_present = TextureRect.new()
+	_present.texture = _sub.get_texture()
+	_present.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_present.stretch_mode = TextureRect.STRETCH_SCALE
+	_present.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pm := ShaderMaterial.new()
-	pm.shader = POST_SHADER
-	rect.material = pm
-	post_layer.add_child(rect)
-	add_child(post_layer)
+	pm.shader = PRESENT_SHADER
+	pm.set_shader_parameter("palette_tex", PALETTE_TEX)
+	pm.set_shader_parameter("palette_size", PALETTE_TEX.get_width())
+	_present.material = pm
+	layer.add_child(_present)
+	add_child(layer)
+	get_viewport().size_changed.connect(_resize_lowres)
+	_resize_lowres()
+
+
+## Taille du rendu bas-résolution = taille de la fenêtre / facteur de zoom entier.
+func _resize_lowres() -> void:
+	var win := get_viewport().get_visible_rect().size
+	var k := float(ZOOMS[_zoom_idx])
+	var lr := Vector2i(ceili(win.x / k), ceili(win.y / k))
+	_sub.size = lr
+	_present.size = Vector2(lr) * k
+	_present.position = Vector2.ZERO
+	(_present.material as ShaderMaterial).set_shader_parameter("low_res", Vector2(lr))
+	_camera.size = lr.y / PPU       # 1 unité de monde = PPU pixels bas-résolution
+
+
+func _set_zoom(i: int) -> void:
+	if i < 0 or i >= ZOOMS.size() or _sub == null:
+		return
+	_zoom_idx = i
+	_resize_lowres()
 
 
 func _build_board() -> void:
@@ -388,6 +432,14 @@ func _build_board() -> void:
 		sm.set_shader_parameter("pattern", look[0])
 		sm.set_shader_parameter("glow", look[1])
 		sm.set_shader_parameter("base_color", Color(look[2]) if look[2] != "" else Color(data.terrains[id].color))
+		if look.size() > 3:   # textures pixel art (assets/pixel/tiles)
+			if look[3] != "":
+				sm.set_shader_parameter("top_tex", load("res://assets/pixel/tiles/%s.png" % look[3]))
+				sm.set_shader_parameter("use_top_tex", true)
+				sm.set_shader_parameter("top_variants", float(look[5]))
+			if look[4] != "":
+				sm.set_shader_parameter("side_tex", load("res://assets/pixel/tiles/%s.png" % look[4]))
+				sm.set_shader_parameter("use_side_tex", true)
 		_tile_mats[id] = sm
 	_reveal.resize(world.width * world.height)
 	_edges.resize(world.width * world.height)
@@ -400,6 +452,8 @@ func _build_board() -> void:
 			if data.terrains[world.terrain[i]].get("hidden", false):
 				continue
 			var h := WALL_H if not world.is_passable(c) else _top(world.level_at(c))
+			if not world.is_passable(c) and _in_dressed_room(c):
+				h = _top(0)   # salle habillée : murs arasés (coupe de maquette), le décor fait le mur
 			var key := "%s|%.2f|%d" % [world.terrain[i], h, world.floor_at(c)]
 			if not groups.has(key):
 				groups[key] = {"terrain": world.terrain[i], "h": h, "base": world.floor_at(c) * FLOOR_H, "cells": []}
@@ -449,6 +503,19 @@ func _build_board() -> void:
 			var dressing := LabDressing.new()
 			add_child(dressing)
 			dressing.build(r.offset, r.floor * FLOOR_H, _compat)
+			var decor := PixelDecor.new()
+			add_child(decor)
+			var off: Vector2i = r.offset
+			decor.build(off, r.floor * FLOOR_H, "res://view/render/decor_%s.json" % r.id, PPU, CAM_PITCH,
+				func(lc: Vector2i) -> float: return _top(world.level_at(off + lc)) - r.floor * FLOOR_H)
+
+
+func _in_dressed_room(c: Vector2i) -> bool:
+	for r in world.rooms:
+		if r.id == data.buildings[building_id].core_room:
+			var rr := Rect2i(r.offset, r.size)
+			return rr.has_point(c) and world.floor_at(c) == r.floor
+	return false
 
 
 ## Bords à souligner : voisin de terrain ou de niveau différent (chant des paillasses).
@@ -906,7 +973,9 @@ func _refresh_markers(t: float) -> void:
 		_markers = []
 		_marker_obj = oid
 	if _marker_mat == null:
-		_marker_mat = _mat(Color("#38f0c0"), 2.0, 0.8)
+		_marker_mat = ShaderMaterial.new()
+		_marker_mat.shader = HOVER_SHADER
+		_marker_mat.set_shader_parameter("color", Color("#ff4fb8"))
 	if oid == "":
 		return
 	var cells := ObjectivesSystem.target_cells(world, o)
@@ -917,17 +986,16 @@ func _refresh_markers(t: float) -> void:
 			m.queue_free()
 		_markers = []
 		for c in cells:
+			# Repère d'objectif : coins de case nets (pixel art), même famille que la case visée.
 			var mi := MeshInstance3D.new()
-			var tm := TorusMesh.new()
-			tm.inner_radius = 0.3
-			tm.outer_radius = 0.4
-			mi.mesh = tm
+			var pm := PlaneMesh.new()
+			pm.size = Vector2(1.0, 1.0)
+			mi.mesh = pm
 			mi.material_override = _marker_mat
-			mi.position = _cell_pos(c) + Vector3(0, 0.08, 0)
+			mi.position = _cell_pos(c) + Vector3(0, 0.02, 0)
 			mi.set_meta("cell", c)
 			add_child(mi)
 			_markers.append(mi)
-	_marker_mat.emission_energy_multiplier = 1.2 + 1.0 * sin(t * 3.0)
 	for m in _markers:
 		var c: Vector2i = m.get_meta("cell")
 		m.visible = not world.is_network(c)  # visible même dans l'inexploré : c'est un guide
@@ -940,14 +1008,13 @@ func _update_camera(delta: float) -> void:
 	elif _bot != null:
 		focus = _cell_pos(world.front[0].cell) if not world.front.is_empty() else _last_growth
 	_cam_target = _cam_target.lerp(focus, minf(1.0, delta * 3.0))
-	var offset := Vector3(0, 0.75, 0.66).normalized() * _cam_dist
-	_camera.position = _cam_target + offset
-	_camera.look_at(_cam_target)
-	# Plan de jeu net autour de la cible, flou progressif devant et derrière (maquette).
-	_cam_attrs.dof_blur_near_distance = maxf(_cam_dist - 6.0, 1.0)
-	_cam_attrs.dof_blur_near_transition = 4.0
-	_cam_attrs.dof_blur_far_distance = _cam_dist + 5.0
-	_cam_attrs.dof_blur_far_transition = 9.0
+	# Caméra orthographique en plongée 3/4. Sa position est calée sur la grille des pixels
+	# bas-résolution (dans le plan de l'écran) : pas de scintillement quand elle suit.
+	var basis := Basis.from_euler(Vector3(deg_to_rad(-CAM_PITCH), 0, 0))
+	var local := basis.inverse() * _cam_target
+	local.x = roundf(local.x * PPU) / PPU
+	local.y = roundf(local.y * PPU) / PPU
+	_camera.transform = Transform3D(basis, basis * local + basis.z * 60.0)
 
 
 func _update_hud(delta: float) -> void:
