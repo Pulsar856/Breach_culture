@@ -19,12 +19,12 @@ const PixelDecor := preload("res://view/render/pixel_decor.gd")
 ## Les substrats luisent faiblement : ils restent lisibles dans la pénombre.
 const TERRAIN_LOOK := {
 	# terrain: [motif, auto-éclairement, couleur forcée, texture dessus, texture côtés, variantes]
-	"floor": [0, 0.0, "#4a5260", "floor_panels", "", 4], "cold_floor": [0, 0.0, ""],
+	"floor": [0, 0.0, "#4a5260", "floor_panels", "", 4], "cold_floor": [0, 0.0, "#4a5260", "cold_floor", "", 1],
 	"bench": [1, 0.0, "#76808c", "bench_top", "bench_front", 1],
-	"shelf": [2, 0.0, "", "floor_grate", "bench_front", 1], "cold_shelf": [2, 0.0, ""],
-	"agar": [3, 0.22, "", "agar", "bench_front", 1], "cold_agar": [3, 0.18, ""],
-	"paper": [4, 0.10, "", "paper", "bench_front", 1], "starch": [4, 0.10, ""],
-	"condensation": [5, 0.25, "", "condensation", "", 1], "frost": [5, 0.2, ""],
+	"shelf": [2, 0.0, "", "floor_grate", "bench_front", 1], "cold_shelf": [2, 0.0, "", "floor_grate", "bench_front", 1],
+	"agar": [3, 0.22, "", "agar", "bench_front", 1], "cold_agar": [3, 0.18, "", "agar", "bench_front", 1],
+	"paper": [4, 0.10, "", "paper", "bench_front", 1], "starch": [4, 0.10, "", "starch", "bench_front", 1],
+	"condensation": [5, 0.25, "", "condensation", "", 1], "frost": [5, 0.2, "", "frost", "", 1],
 	"wall": [6, 0.0, "#3a4352", "wall", "wall", 1], "duct": [7, 0.0, "", "hazard", "", 1],
 }
 const REVEAL_FADE_S := 0.5
@@ -360,7 +360,7 @@ func _build_environment() -> void:
 	# Pixel art : les textures sont déjà à leurs couleurs de palette. Mappage linéaire et ambiance
 	# violette assez forte pour qu'elles restent lisibles ; les lumières ajoutent les accents.
 	env.ambient_light_color = Color("#8c7ad8")
-	env.ambient_light_energy = 0.6
+	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
@@ -526,19 +526,24 @@ func _build_board() -> void:
 			var dressing := LabDressing.new()
 			add_child(dressing)
 			dressing.build(r.offset, r.floor * FLOOR_H, _compat)
+		if _has_decor(r.id):
 			var decor := PixelDecor.new()
 			add_child(decor)
 			var off: Vector2i = r.offset
 			decor.build(off, r.floor * FLOOR_H, "res://view/render/decor_%s.json" % r.id, PPU, CAM_PITCH,
-				func(lc: Vector2i) -> float: return _top(world.level_at(off + lc)) - r.floor * FLOOR_H)
+				func(lc: Vector2i) -> float: return _top(world.level_at(off + lc), r.floor) - r.floor * FLOOR_H)
 
 
 func _in_dressed_room(c: Vector2i) -> bool:
 	for r in world.rooms:
-		if r.id == data.buildings[building_id].core_room:
-			var rr := Rect2i(r.offset, r.size)
-			return rr.has_point(c) and world.floor_at(c) == r.floor
+		if _has_decor(r.id) and Rect2i(r.offset, r.size).has_point(c) and world.floor_at(c) == r.floor:
+			return true
 	return false
+
+
+## Salle habillée en pixel art : un fichier de placement view/render/decor_<salle>.json existe.
+func _has_decor(room_id: String) -> bool:
+	return FileAccess.file_exists("res://view/render/decor_%s.json" % room_id)
 
 
 ## Bords à souligner : voisin de terrain ou de niveau différent (chant des paillasses).
@@ -671,7 +676,7 @@ func _org_instance(mesh: Mesh, mat: ShaderMaterial) -> MeshInstance3D:
 
 
 func _build_actors() -> void:
-	_cord_mat = _org_material({"glow": 0.55, "tint": CORD_TINT, "tint_amount": 0.85, "use_custom": true})
+	_cord_mat = _org_material({"glow": 1.3, "tint": CORD_TINT, "tint_amount": 0.85, "use_custom": true})
 	_front_mat = _org_material({"glow": 0.6, "tint": Color("#fff3d6"), "tint_amount": 0.5, "opacity": 0.75})
 	for st in data.strains:
 		_strain_mats[st] = _org_material({"glow": 0.35, "tint": Color(data.strains[st].visual.color),
@@ -964,7 +969,7 @@ func _update_network() -> void:
 		var d: float = world.thickness[i]
 		var flux := clampf(float(world.last_flux.get(i, 0.0)), 0.0, 1.0)
 		var ph := float(i) * 0.37
-		var w := 0.16 + 0.12 * d                  # largeur du cordon
+		var w := 0.1 + 0.08 * d                   # largeur du cordon (2 à 3 px en pixel art)
 		var hgt := 0.55 * w                       # cordon aplati : il rampe sur la surface
 		blobs.set_instance_transform(nb, Transform3D(Basis.from_scale(Vector3(w * 0.98, hgt * 1.05, w * 0.98)),
 			pos + Vector3(0, hgt * 0.5, 0)))

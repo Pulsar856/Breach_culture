@@ -169,6 +169,52 @@ def build_generated(manifest):
     M.CW, M.CD = 16, 11
     M.OX, M.OY = 0, 80
     capture(lambda: M.back_wall(), (0, M.cell(0, 0)[1] + M.CD), "back_wall", manifest)
+    capture(cold_wall, (0, M.cell(0, 0)[1] + M.CD), "cold_wall", manifest)
+
+
+COLD_WALL_H = 30
+
+
+def cold_wall():
+    """Mur du fond de la chambre froide : panneaux isothermes, givre, porte, afficheur de température."""
+    P, rng = M.P, M.rng
+    x0, y0 = M.cell(0, 0)
+    x1 = x0 + 24 * M.CW
+    top = y0 - COLD_WALL_H + M.CD   # mur bas : l'étage est en gradin devant la salle du dessous
+    M.rect(x0, top, x1, y0 + M.CD, P["slate"])
+    for x in range(x0, x1, 24):                        # panneaux sandwich : joints verticaux
+        M.vline(x, top + 4, y0 + M.CD, P["deep"])
+        M.vline(x + 1, top + 4, y0 + M.CD, P["steel"])
+    for y in range(top + 10, y0 + M.CD, 9):             # nervures horizontales
+        M.hline(x0, x1, y, P["indigo"])
+    M.hline(x0, x1, top, P["steel_hi"])
+    M.rect(x0, top + 1, x1, top + 4, P["indigo"])
+    # givre en pied de mur, irrégulier
+    for x in range(x0, x1):
+        h = 2 + int(3 * abs(np.sin(x * 0.37)) + rng.random() * 2)
+        M.vline(x, y0 + M.CD - h, y0 + M.CD, P["pale"] if rng.random() < 0.8 else P["white"])
+    # porte isotherme (rideau à lanières) au centre
+    dx = M.cell(10, 0)[0]
+    M.rect(dx - 2, top + 3, dx + 38, y0 + M.CD, P["steel"])
+    M.rect(dx, top + 5, dx + 36, y0 + M.CD, P["deep"])
+    for x in range(dx + 1, dx + 36, 4):
+        M.rect(x, top + 6, x + 3, y0 + M.CD - 1, P["cyan_dd"], P["cyan_dd"] * 0.6)
+        M.vline(x, top + 6, y0 + M.CD - 1, P["cyan_d"], P["cyan_d"] * 0.8)
+    # afficheur de température et voyants
+    tx = M.cell(6, 0)[0]
+    M.rect(tx, top + 8, tx + 20, top + 17, P["ink"])
+    for i, ch in enumerate((P["cyan"], P["cyan"], P["cyan_d"])):
+        M.rect(tx + 3 + i * 6, top + 10, tx + 7 + i * 6, top + 15, ch, ch)
+    M.put(tx + 18, top + 9, P["green"], P["green"])
+    # néons froids en applique
+    for lx in (M.cell(3, 0)[0], M.cell(16, 0)[0], M.cell(20, 0)[0]):
+        M.rect(lx, top + 5, lx + 26, top + 7, P["white"], P["cyan"] * 1.4)
+        M.hline(lx - 1, lx + 27, top + 8, P["cyan_d"], P["cyan_d"])
+    # tuyau frigorifique
+    M.hline(x0, x1, top + 19, P["steel_hi"])
+    M.hline(x0, x1, top + 20, P["deep"])
+    for _ in range(10):
+        M.put(x0 + rng.randrange(0, 24 * M.CW), top + 21, P["pale"])
 
 
 # --- textures de cases générées -----------------------------------------------------------
@@ -222,6 +268,35 @@ def build_tiles():
             a[y + 1, x] = P["cyan_d"]
     save(tile_from(water), "tiles/condensation.png")
 
+    def cold_floor(a):         # tôle larmée givrée
+        a[:] = P["slate"]
+        for y in range(0, 16, 4):
+            for x in range((y // 4) % 2 * 2, 16, 4):
+                a[y, x] = P["steel"]
+                a[y + 1, x + 1] = P["deep"]
+        a[0, :] = P["indigo"]
+        a[:, 0] = P["indigo"]
+        for _ in range(6):
+            a[rs.randint(16), rs.randint(16)] = P["pale"]
+    save(tile_from(cold_floor), "tiles/cold_floor.png")
+
+    def frost(a):              # givre : cristaux blancs sur fond bleu pâle
+        a[:] = P["steel_hi"]
+        for _ in range(22):
+            y, x = rs.randint(16), rs.randint(16)
+            a[y, x] = P["pale"] if rs.rand() < 0.7 else P["white"]
+        for _ in range(4):
+            y, x = rs.randint(1, 15), rs.randint(1, 15)
+            a[y, x - 1:x + 2] = P["white"]
+            a[y - 1:y + 2, x] = P["white"]
+    save(tile_from(frost), "tiles/frost.png")
+
+    def starch(a):             # amidon : poudre blanche en grains
+        a[:] = P["paper"]
+        for _ in range(30):
+            a[rs.randint(16), rs.randint(16)] = P["white"] if rs.rand() < 0.5 else P["paper_d"]
+    save(tile_from(starch), "tiles/starch.png")
+
     def wall_top(a):           # plinthe / arase de mur
         a[:] = P["indigo"]
         a[0, :] = P["slate"]
@@ -242,7 +317,7 @@ les originaux sont conservés dans `assets_src/packs/` avec leur licence.
 | Sci-Fi Facility Asset Pack | Murphy's Dad | CC0 (crédit apprécié, non requis) | https://opengameart.org/content/sci-fi-facility-asset-pack | extincteur, panneau, papiers, écran mural, grille, ordinateur |
 
 Le reste (hottes, incubateur, congélateur, étagères de flacons, bouteilles de gaz, chariot, mobilier
-de paillasse, mur du fond, textures de paillasse, gélose, papier, condensation) est dessiné par code
+de paillasse, murs du fond du labo et de la chambre froide, textures de paillasse, gélose, papier, condensation,\ntôle givrée, givre, amidon) est dessiné par code
 pour ce projet (`tools/mockup/lab_mockup.py`), sous la licence du dépôt.
 """
 

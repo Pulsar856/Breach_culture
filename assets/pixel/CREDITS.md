@@ -11,5 +11,6 @@ les originaux sont conservés dans `assets_src/packs/` avec leur licence.
 | Sci-Fi Facility Asset Pack | Murphy's Dad | CC0 (crédit apprécié, non requis) | https://opengameart.org/content/sci-fi-facility-asset-pack | extincteur, panneau, papiers, écran mural, grille, ordinateur |
 
 Le reste (hottes, incubateur, congélateur, étagères de flacons, bouteilles de gaz, chariot, mobilier
-de paillasse, mur du fond, textures de paillasse, gélose, papier, condensation) est dessiné par code
+de paillasse, murs du fond du labo et de la chambre froide, textures de paillasse, gélose, papier, condensation,
+tôle givrée, givre, amidon) est dessiné par code
 pour ce projet (`tools/mockup/lab_mockup.py`), sous la licence du dépôt.

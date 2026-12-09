@@ -14,7 +14,7 @@ uniform vec4 base_color : source_color = vec4(0.5, 0.5, 0.5, 1.0);
 uniform float texel_density = 16.0;
 uniform float glow = 0.0;          // auto-éclairement léger : les substrats restent lisibles de nuit
 uniform vec4 fog_color : source_color = vec4(0.20, 0.19, 0.38, 1.0);
-uniform float self_lit = 0.28;   // auto-éclairement des textures pixel art : couleurs de palette lisibles de nuit
+uniform float self_lit = 0.2;   // auto-éclairement des textures pixel art : couleurs de palette lisibles de nuit
 
 uniform bool use_custom = true;
 // Textures pixel art (assets/pixel/tiles, 16 px par case). Si présentes, elles remplacent le

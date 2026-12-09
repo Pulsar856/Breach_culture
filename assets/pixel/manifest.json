@@ -55,6 +55,14 @@
   "source": "generated",
   "w": 13
  },
+ "cold_wall": {
+  "ax": 0,
+  "ay": 30,
+  "emit": true,
+  "h": 30,
+  "source": "generated",
+  "w": 384
+ },
  "computer": {
   "ax": 0,
   "ay": 16,
