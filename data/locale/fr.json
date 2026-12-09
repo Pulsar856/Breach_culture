@@ -85,5 +85,16 @@
   "prop.vent": "Grille de ventilation dévissée",
   "prop.fridge_log": "Relevé de températures, dernière ligne : « porte mal fermée ? »",
   "ui.duct": "E : traverser la gaine (pseudopode)",
-  "reason.no_link": "Pas de gaine ici"
+  "reason.no_link": "Pas de gaine ici",
+  "mut.cellulases.desc": "Digère la cellulose : le papier devient un substrat (forme cellulolytique).",
+  "mut.amylases.desc": "Digère l'amidon : forme amylolytique, 2 glucose toutes les 10 s.",
+  "mut.psychrotolerance.desc": "Plage de température décalée d'un cran vers le froid : le froid ne ralentit plus, la chaleur un peu plus.",
+  "mut.reserve_granules.desc": "Énergie maximale ×1,5.",
+  "mut.thick_cords.desc": "Croissance du réseau et transport ×1,5.",
+  "mut.climbing_matrix.desc": "Surcoût d'escalade réduit (×2 → ×1,5 par niveau).",
+  "mut.bioluminescence.desc": "Le pseudopode éclaire plus loin : rayon de révélation 2 → 3.",
+  "ui.mut.owned": "Acquise",
+  "ui.mut.available": "Disponible",
+  "ui.mut.requires": "Requiert : %s",
+  "ui.mut.cost": "Coût %d, points disponibles %d"
 }

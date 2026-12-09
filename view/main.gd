@@ -484,13 +484,52 @@ func _rebuild_mutations() -> void:
 	var title := Label.new()
 	title.text = "%s — %s : %d" % [data.text("ui.mutations"), data.text("ui.points"), world.mutation_points]
 	_mut_box.add_child(title)
+	var branches := []
 	for id in data.mutations:
-		var m: Dictionary = data.mutations[id]
-		var b := Button.new()
-		b.text = "%s (%d)%s" % [data.text(m.name), m.cost, "  [acquise]" if world.mutations.has(id) else ""]
-		b.disabled = not MutationsSystem.can_apply(world, id).ok
-		b.pressed.connect(func(): _report(world.apply_command({"type": "mutate", "id": id})))
-		_mut_box.add_child(b)
+		var br: String = data.mutations[id].get("branch", "")
+		if not br in branches:
+			branches.append(br)
+	for br in branches:
+		var head := Label.new()
+		head.text = data.text("mut.branch." + br)
+		head.add_theme_font_size_override("font_size", 13)
+		head.add_theme_color_override("font_color", Color("#9c9c9c"))
+		_mut_box.add_child(head)
+		for id in data.mutations:
+			var m: Dictionary = data.mutations[id]
+			if m.get("branch", "") != br:
+				continue
+			var st := MutationsSystem.status(world, id)
+			var why := _mutation_status_text(st)
+			var b := Button.new()
+			b.text = "%s (%d)" % [data.text(m.name), m.cost]
+			b.disabled = st.state != "available"
+			b.tooltip_text = "%s\n%s" % [data.text("mut.%s.desc" % id), why]
+			b.pressed.connect(func(): _report(world.apply_command({"type": "mutate", "id": id})))
+			_mut_box.add_child(b)
+			# Raison visible sans survol : prérequis manquant, coût, ou effet si disponible.
+			var line := Label.new()
+			line.text = why if st.state != "available" else data.text("mut.%s.desc" % id)
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			line.custom_minimum_size.x = 260
+			line.add_theme_font_size_override("font_size", 11)
+			var col := {"owned": "#7fd6a0", "requires": "#f2a600", "points": "#9c9c9c", "available": "#cfd6dc"}
+			line.add_theme_color_override("font_color", Color(col[st.state]))
+			_mut_box.add_child(line)
+
+
+func _mutation_status_text(st: Dictionary) -> String:
+	match st.state:
+		"owned":
+			return data.text("ui.mut.owned")
+		"requires":
+			var names := PackedStringArray()
+			for r in st.missing:
+				names.append(data.text(data.mutations[r].name))
+			return data.text("ui.mut.requires") % ", ".join(names)
+		"points":
+			return data.text("ui.mut.cost") % [st.cost, st.points]
+	return data.text("ui.mut.available")
 
 
 # --- Rafraîchissement -------------------------------------------------------------
