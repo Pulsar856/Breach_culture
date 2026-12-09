@@ -28,7 +28,7 @@ godot --headless --path . -s res://tools/balance_report.gd -- --seeds=5   # rapp
 python3 -m unittest discover -s tools/tests             # tests des outils
 ```
 
-Commandes : clic gauche = étendre le réseau ; clic droit sur un substrat = poser une pionnière (choix de la forme) ; ZQSD / WASD / flèches = pseudopode ; molette = zoom ; Espace = pause ; +/- = vitesse.
+Commandes : clic gauche = étendre le réseau ; Maj + clic = rétracter une branche (50 % de l'énergie rendue) ; clic droit sur un substrat = poser une pionnière (choix de la forme) ; ZQSD / WASD / flèches = pseudopode ; molette = zoom ; Espace = pause ; +/- = vitesse.
 
 Export : inclure les JSON (`Filters to export non-resource files` : `data/*.json, data/rooms/*.json, data/locale/*.json`).
 

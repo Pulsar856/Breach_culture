@@ -51,3 +51,49 @@ func test_growth_stalls_without_energy_but_resumes() -> void:
 	w.step()
 	check(not w.is_network(Vector2i(5, 3)))
 	check(run_until(w, func(x): return x.is_network(Vector2i(5, 3)), 400) > 0, "la régénération du noyau débloque la croissance")
+
+
+func _branch(w: SimWorld, cells: Array) -> void:
+	for c in cells:
+		w.colonize(c)
+		w.invested[w.idx(c)] = 10.0
+
+
+func test_retract_removes_dependent_branch_and_refunds() -> void:
+	var w := new_world()
+	_branch(w, [Vector2i(5, 3), Vector2i(6, 3), Vector2i(7, 3), Vector2i(7, 4)])
+	w.energy = 0.0
+	check(w.apply_command({"type": "retract", "cell": [6, 3]}).ok)
+	check(w.is_network(Vector2i(5, 3)), "en amont : conservé")
+	for c in [Vector2i(6, 3), Vector2i(7, 3), Vector2i(7, 4)]:
+		check(not w.is_network(c), "en aval : retiré %s" % c)
+	near(w.energy, 3 * 10.0 * bal("network.retract_refund"))
+
+
+func test_retract_keeps_cells_reachable_by_another_path() -> void:
+	var w := new_world()
+	# Boucle : (5,3)-(6,3)-(6,4)-(5,4)-(4,4)-noyau. Retirer (6,3) ne déconnecte rien d'autre.
+	_branch(w, [Vector2i(5, 3), Vector2i(6, 3), Vector2i(6, 4), Vector2i(5, 4), Vector2i(4, 4)])
+	check(w.apply_command({"type": "retract", "cell": [6, 3]}).ok)
+	eq(w.network_size(), 5)
+
+
+func test_retract_refusals() -> void:
+	var w := new_world()
+	eq(w.apply_command({"type": "retract", "cell": [4, 3]}).reason, "core")
+	eq(w.apply_command({"type": "retract", "cell": [8, 8]}).reason, "not_network")
+	_branch(w, [Vector2i(5, 3), Vector2i(6, 3)])
+	w.units[w.idx(Vector2i(6, 3))] = {"strain": "glycolytic", "state": "active", "progress": 0.0}
+	eq(w.apply_command({"type": "retract", "cell": [5, 3]}).reason, "has_units")
+	eq(w.network_size(), 3)
+
+
+func test_retract_drops_orphan_front_and_buffers() -> void:
+	var w := new_world()
+	_branch(w, [Vector2i(5, 3), Vector2i(6, 3)])
+	w.reveal(Vector2i(7, 3), 1)
+	w.buffers[w.idx(Vector2i(6, 3))] = {"glucose": 1.0}
+	check(w.apply_command({"type": "extend", "cell": [7, 3]}).ok)
+	check(w.apply_command({"type": "retract", "cell": [5, 3]}).ok)
+	check(w.front.is_empty(), "front orphelin abandonné")
+	check(w.buffers.is_empty(), "ressources en transit perdues")

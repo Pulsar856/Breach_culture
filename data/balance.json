@@ -14,7 +14,8 @@
     "climb_multiplier": 2.0,
     "initial_reveal_radius": 3,
     "climb_up_resource": "eps",
-    "climb_up_amount": 1
+    "climb_up_amount": 1,
+    "retract_refund": 0.5
   },
   "pioneer": {
     "cost": 15.0

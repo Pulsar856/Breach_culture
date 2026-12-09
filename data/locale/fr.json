@@ -39,7 +39,7 @@
   "ui.objectives": "Objectifs",
   "ui.mutations": "Mutations",
   "ui.stocks": "Réserves",
-  "ui.help": "Clic gauche : étendre le réseau · Clic droit : poser une pionnière · ZQSD/flèches : pseudopode · Molette : zoom · Espace : pause · +/- : vitesse",
+  "ui.help": "Clic gauche : étendre · Maj + clic : rétracter une branche · Clic droit : pionnière · ZQSD/flèches : pseudopode · Molette : zoom · Espace : pause · +/- : vitesse",
   "ui.paused": "Pause",
   "ui.speed": "Vitesse",
   "reason.not_adjacent": "Doit toucher le réseau",
@@ -57,5 +57,7 @@
   "reason.points": "Points insuffisants",
   "reason.requires": "Prérequis manquant",
   "reason.unknown": "Inconnu",
-  "reason.climb_resource": "Monter exige 1 matrice EPS par niveau"
+  "reason.climb_resource": "Monter exige 1 matrice EPS par niveau",
+  "reason.core": "Le noyau ne se rétracte pas",
+  "reason.has_units": "Une forme différenciée tient cette branche"
 }

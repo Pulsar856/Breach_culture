@@ -1,4 +1,6 @@
 extends RefCounted
+
+const ExplorationSystem := preload("res://sim/systems/exploration.gd")
 ## Réseau de cordons : extension du front de colonisation.
 ##
 ## Coût d'une case = (base + k × distance au noyau) × multiplicateur d'escalade.
@@ -71,6 +73,7 @@ static func step(w: SimWorld, dt: float) -> void:
 	for f in done:
 		w.front.erase(f)
 		w.colonize(f.cell)
+		w.invested[w.idx(f.cell)] = f.cost
 		w.reveal(f.cell, 1)
 		w.emit("colonized", {"cell": f.cell})
 
@@ -80,3 +83,69 @@ static func _in_front(w: SimWorld, c: Vector2i) -> bool:
 		if f.cell == c:
 			return true
 	return false
+
+
+# --- Rétraction (sur commande du joueur uniquement) --------------------------------
+
+## Cases qui seraient retirées en rétractant `c` : la case elle-même et tout ce qui
+## ne serait plus relié au noyau sans elle. Renvoie {ok, reason, cells, refund}.
+static func retract_preview(w: SimWorld, c: Vector2i) -> Dictionary:
+	if not w.is_network(c):
+		return {"ok": false, "reason": "not_network", "cells": [], "refund": 0.0}
+	if c == w.core:
+		return {"ok": false, "reason": "core", "cells": [], "refund": 0.0}
+	# BFS depuis le noyau en évitant c : ce qui n'est pas atteint est retiré.
+	var keep := {w.idx(w.core): true}
+	var queue := [w.core]
+	var head := 0
+	while head < queue.size():
+		var cur: Vector2i = queue[head]
+		head += 1
+		for d in SimWorld.DIRS:
+			var n: Vector2i = cur + d
+			if n != c and w.is_network(n) and not keep.has(w.idx(n)):
+				keep[w.idx(n)] = true
+				queue.append(n)
+	var cells := []
+	var refund := 0.0
+	for i in w.network.size():
+		if w.network[i] == 1 and not keep.has(i):
+			if w.units.has(i):
+				return {"ok": false, "reason": "has_units", "cells": [], "refund": 0.0}
+			cells.append(Vector2i(i % w.width, i / w.width))
+			refund += w.invested[i]
+	refund *= float(w.data.bal("network.retract_refund"))
+	return {"ok": true, "reason": "", "cells": cells, "refund": refund}
+
+
+static func retract(w: SimWorld, c: Vector2i) -> Dictionary:
+	var p := retract_preview(w, c)
+	if not p.ok:
+		return SimWorld.fail(p.reason)
+	for cell in p.cells:
+		var i := w.idx(cell)
+		w.network[i] = 0
+		w.thickness[i] = 0.0
+		w.invested[i] = 0.0
+		w.buffers.erase(i)
+		w.last_flux.erase(i)
+	# Le front qui ne touche plus rien est abandonné (énergie déjà versée : remboursée au même taux).
+	var kept := []
+	var ratio := float(w.data.bal("network.retract_refund"))
+	for f in w.front:
+		var attached := false
+		for d in SimWorld.DIRS:
+			if w.is_network(f.cell + d):
+				attached = true
+		if attached:
+			kept.append(f)
+		else:
+			p.refund += f.paid * ratio
+	w.front = kept
+	w.energy = minf(w.energy + p.refund, w.energy_cap())
+	w.tree_dirty = true
+	# Pseudopode hors d'attache : il se replie sur le noyau.
+	if ExplorationSystem.tether_distance(w, w.pseudopod) > int(w.data.bal("pseudopod.tether")):
+		w.pseudopod = w.core
+	w.emit("retracted", {"cells": p.cells, "refund": p.refund})
+	return SimWorld.ok()

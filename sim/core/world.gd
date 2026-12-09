@@ -33,6 +33,7 @@ var level: PackedInt32Array
 var revealed: PackedByteArray
 var network: PackedByteArray
 var thickness: PackedFloat64Array   # épaisseur des cordons (cases du réseau)
+var invested: PackedFloat64Array    # énergie investie par case (base du remboursement)
 var buffers: Dictionary = {}        # idx -> {resource: quantité en transit}
 var last_flux: Dictionary = {}      # idx -> flux du dernier cycle de transport (/s)
 # Dérivés (recalculés) : arbre de routage vers le noyau
@@ -91,6 +92,8 @@ func _build_room(room: Dictionary) -> void:
 	network.resize(n)
 	thickness.resize(n)
 	thickness.fill(0.0)
+	invested.resize(n)
+	invested.fill(0.0)
 	revealed.fill(0)
 	network.fill(0)
 	for y in height:
@@ -129,6 +132,8 @@ func apply_command(cmd: Dictionary) -> Dictionary:
 	match cmd.get("type", ""):
 		"extend":
 			res = NetworkSystem.extend(self, _cell(cmd))
+		"retract":
+			res = NetworkSystem.retract(self, _cell(cmd))
 		"pioneer":
 			res = DifferentiationSystem.place(self, _cell(cmd), str(cmd.get("strain", "")))
 		"pseudopod":
@@ -286,6 +291,7 @@ func to_dict() -> Dictionary:
 		"network": Marshalls.raw_to_base64(network),
 		"revealed": Marshalls.raw_to_base64(revealed),
 		"thickness": Marshalls.raw_to_base64(thickness.to_byte_array()),
+		"invested": Marshalls.raw_to_base64(invested.to_byte_array()),
 		"parent": Marshalls.raw_to_base64(parent.to_byte_array()),
 		"buffers": _sorted_buffers(),
 		"last_flux": _sorted_pairs(last_flux),
@@ -347,6 +353,7 @@ static func from_dict(game_data: GameData, d: Dictionary) -> SimWorld:
 	w.network = Marshalls.base64_to_raw(d.network)
 	w.revealed = Marshalls.base64_to_raw(d.revealed)
 	w.thickness = Marshalls.base64_to_raw(d.thickness).to_float64_array()
+	w.invested = Marshalls.base64_to_raw(d.invested).to_float64_array()
 	w.buffers = {}
 	for b in d.buffers:
 		var buf := {}

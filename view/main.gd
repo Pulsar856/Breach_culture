@@ -116,6 +116,8 @@ func _on_event(e: Dictionary) -> void:
 			_toast("Différenciation : " + data.text(data.strains[e.strain].name))
 		"mutated":
 			_rebuild_mutations()
+		"retracted":
+			_toast("Branche rétractée : +%.1f énergie" % e.refund)
 
 
 # --- Entrées -----------------------------------------------------------------------
@@ -128,7 +130,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT:
 				var c := _pick(ev.position)
 				if c.x >= 0:
-					_report(world.apply_command({"type": "extend", "cell": [c.x, c.y]}))
+					var kind := "retract" if ev.shift_pressed else "extend"
+					_report(world.apply_command({"type": kind, "cell": [c.x, c.y]}))
 			MOUSE_BUTTON_RIGHT:
 				_open_pioneer_menu(_pick(ev.position), ev.position)
 			MOUSE_BUTTON_WHEEL_UP:
@@ -454,7 +457,11 @@ func _refresh_dynamic(delta: float) -> void:
 			if _front_nodes.has(i):
 				_front_nodes[i].queue_free()
 				_front_nodes.erase(i)
-	for i in _net_nodes:
+	for i in _net_nodes.keys():
+		if world.network[i] == 0:
+			_net_nodes[i].queue_free()
+			_net_nodes.erase(i)
+			continue
 		_update_cord(i, t)
 	# Ressources en transit (une perle par case, couleur de la ressource dominante)
 	for i in _buf_nodes.keys():
@@ -615,6 +622,9 @@ func _update_hud(delta: float) -> void:
 		var info := "%s · niveau %d" % [data.text(world.terrain_def(c).name), world.level_at(c)]
 		if not world.is_revealed(c):
 			info = data.text("reason.not_revealed")
+		elif world.is_network(c) and Input.is_key_pressed(KEY_SHIFT):
+			var pv := NetworkSystem.retract_preview(world, c)
+			info += " · " + ("rétracter %d case(s), +%.1f énergie" % [pv.cells.size(), pv.refund] if pv.ok else data.text("reason." + pv.reason))
 		elif not world.is_network(c):
 			var parent := NetworkSystem.best_parent(world, c)
 			if parent.x >= 0:
