@@ -29,7 +29,7 @@
   {
     "id": "glycolytic",
     "name": "loc:strain.glycolytic",
-    "time": 20,
+    "time": 40,
     "produces": {
       "resource": "glucose",
       "amount": 1,
