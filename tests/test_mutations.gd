@@ -31,3 +31,26 @@ func test_shift_range_is_a_tradeoff() -> void:
 	w.apply_command({"type": "mutate", "id": "psychrotolerance"})
 	eq(w.range_shift.temperature, -1)
 	near(w.env_factor("glycolytic", Vector2i(4, 3)), 1.0)
+
+
+func test_status_explains_why_unavailable() -> void:
+	var w := new_world()
+	var MutationsSystem := preload("res://sim/systems/mutations.gd")
+	w.mutation_points = 5
+	var st: Dictionary = MutationsSystem.status(w, "amylases")
+	eq(st.state, "requires")
+	eq(st.missing, ["cellulases"])
+	w.apply_command({"type": "mutate", "id": "cellulases"})
+	eq(MutationsSystem.status(w, "amylases").state, "available")
+	eq(MutationsSystem.status(w, "cellulases").state, "owned")
+	w.mutation_points = 1
+	st = MutationsSystem.status(w, "amylases")
+	eq(st.state, "points")
+	eq(st.cost, 2)
+
+
+func test_every_mutation_has_a_description() -> void:
+	var d := game_data()
+	for id in d.mutations:
+		check(d.locale.has("mut.%s.desc" % id), "description absente : " + id)
+		check(d.locale.has("mut.branch." + str(d.mutations[id].branch)), "branche sans libellé : " + id)

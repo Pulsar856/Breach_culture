@@ -16,6 +16,24 @@ static func can_apply(w: SimWorld, id: String) -> Dictionary:
 	return SimWorld.ok()
 
 
+## État affichable d'une mutation : {state: "owned"|"available"|"requires"|"points",
+## missing: [ids de prérequis manquants], cost, points}.
+static func status(w: SimWorld, id: String) -> Dictionary:
+	var m: Dictionary = w.data.mutations[id]
+	var missing := []
+	for r in m.get("requires", []):
+		if not w.mutations.has(r):
+			missing.append(r)
+	var st := "available"
+	if w.mutations.has(id):
+		st = "owned"
+	elif not missing.is_empty():
+		st = "requires"
+	elif w.mutation_points < int(m.cost):
+		st = "points"
+	return {"state": st, "missing": missing, "cost": int(m.cost), "points": w.mutation_points}
+
+
 static func apply(w: SimWorld, id: String) -> Dictionary:
 	var chk := can_apply(w, id)
 	if not chk.ok:

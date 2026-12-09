@@ -86,3 +86,26 @@ func test_cold_slows_until_psychrotolerance() -> void:
 	w.mutation_points = 1
 	w.apply_command({"type": "mutate", "id": "psychrotolerance"})
 	near(w.env_factor("amylolytic", starch), 1.0)
+
+
+func test_objective_targets() -> void:
+	var w := new_world()
+	var starch := Objectives.target_cells(w, {"type": "have_form", "params": {"strain": "amylolytic"}})
+	eq(starch.size(), 6, "6 cases de milieu à l'amidon")
+	for c in starch:
+		eq(w.room_id_at(c), "cold_room")
+		eq(w.terrain[w.idx(c)], "starch")
+	var into := Objectives.target_cells(w, {"type": "reach_room", "params": {"room": "cold_room"}})
+	eq(into, [COLD_DUCT])
+	eq(Objectives.current(w).id, "first_form")
+	w.objectives_done["first_form"] = true
+	eq(Objectives.current(w).id, "reach_floor")
+
+
+func test_every_objective_has_a_located_or_explicit_hint() -> void:
+	var w := new_world()
+	for o in w.data.objectives:
+		var located: bool = not Objectives.target_cells(w, o).is_empty()
+		check(located or o.type in ["accumulate", "network_size"], "objectif sans cible : " + o.id)
+	for sub in w.data.differentiation:
+		check(w.data.locale.has("sub." + sub), "substrat sans libellé : " + sub)

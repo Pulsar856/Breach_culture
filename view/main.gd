@@ -5,6 +5,7 @@ extends Node3D
 ## grille, des niveaux et du pseudopode avant la production des assets HD-2D (cf. 04-DA).
 
 const DifferentiationSystem := preload("res://sim/systems/differentiation.gd")
+const ObjectivesSystem := preload("res://sim/systems/objectives.gd")
 const NetworkSystem := preload("res://sim/systems/network.gd")
 const MutationsSystem := preload("res://sim/systems/mutations.gd")
 
@@ -46,6 +47,9 @@ var _hud_status: Label
 var _hud_objectives: Label
 var _hud_hover: Label
 var _hud_toast: Label
+var _markers: Array = []              # repères de l'objectif en cours
+var _marker_obj := ""
+var _marker_mat: StandardMaterial3D
 var _toast_time := 0.0
 var _mut_box: VBoxContainer
 var _popup: PopupMenu
@@ -437,6 +441,8 @@ func _build_hud() -> void:
 	add_child(layer)
 	_hud_status = _label(layer, Vector2(16, 12), 18)
 	_hud_objectives = _label(layer, Vector2(16, 150), 15)
+	_hud_objectives.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud_objectives.size.x = 560
 	_hud_hover = _label(layer, Vector2(16, 0), 15)
 	_hud_hover.anchor_top = 1.0
 	_hud_hover.anchor_bottom = 1.0
@@ -484,13 +490,52 @@ func _rebuild_mutations() -> void:
 	var title := Label.new()
 	title.text = "%s — %s : %d" % [data.text("ui.mutations"), data.text("ui.points"), world.mutation_points]
 	_mut_box.add_child(title)
+	var branches := []
 	for id in data.mutations:
-		var m: Dictionary = data.mutations[id]
-		var b := Button.new()
-		b.text = "%s (%d)%s" % [data.text(m.name), m.cost, "  [acquise]" if world.mutations.has(id) else ""]
-		b.disabled = not MutationsSystem.can_apply(world, id).ok
-		b.pressed.connect(func(): _report(world.apply_command({"type": "mutate", "id": id})))
-		_mut_box.add_child(b)
+		var br: String = data.mutations[id].get("branch", "")
+		if not br in branches:
+			branches.append(br)
+	for br in branches:
+		var head := Label.new()
+		head.text = data.text("mut.branch." + br)
+		head.add_theme_font_size_override("font_size", 13)
+		head.add_theme_color_override("font_color", Color("#9c9c9c"))
+		_mut_box.add_child(head)
+		for id in data.mutations:
+			var m: Dictionary = data.mutations[id]
+			if m.get("branch", "") != br:
+				continue
+			var st := MutationsSystem.status(world, id)
+			var why := _mutation_status_text(st)
+			var b := Button.new()
+			b.text = "%s (%d)" % [data.text(m.name), m.cost]
+			b.disabled = st.state != "available"
+			b.tooltip_text = "%s\n%s" % [data.text("mut.%s.desc" % id), why]
+			b.pressed.connect(func(): _report(world.apply_command({"type": "mutate", "id": id})))
+			_mut_box.add_child(b)
+			# Raison visible sans survol : prérequis manquant, coût, ou effet si disponible.
+			var line := Label.new()
+			line.text = why if st.state != "available" else data.text("mut.%s.desc" % id)
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			line.custom_minimum_size.x = 260
+			line.add_theme_font_size_override("font_size", 11)
+			var col := {"owned": "#7fd6a0", "requires": "#f2a600", "points": "#9c9c9c", "available": "#cfd6dc"}
+			line.add_theme_color_override("font_color", Color(col[st.state]))
+			_mut_box.add_child(line)
+
+
+func _mutation_status_text(st: Dictionary) -> String:
+	match st.state:
+		"owned":
+			return data.text("ui.mut.owned")
+		"requires":
+			var names := PackedStringArray()
+			for r in st.missing:
+				names.append(data.text(data.mutations[r].name))
+			return data.text("ui.mut.requires") % ", ".join(names)
+		"points":
+			return data.text("ui.mut.cost") % [st.cost, st.points]
+	return data.text("ui.mut.available")
 
 
 # --- Rafraîchissement -------------------------------------------------------------
@@ -592,6 +637,7 @@ func _refresh_dynamic(delta: float) -> void:
 	var ptarget := _cell_pos(world.pseudopod) + Vector3(0, 0.3, 0)
 	_pseudopod.position = _pseudopod.position.lerp(ptarget, minf(1.0, delta * 14.0))
 	# Survol
+	_refresh_markers(t)
 	_hover_node.visible = _hover_cell.x >= 0
 	if _hover_node.visible:
 		_hover_node.position = _cell_pos(_hover_cell) + Vector3(0, 0.02, 0)
@@ -647,6 +693,43 @@ func _update_cord(i: int, t: float) -> void:
 		seg.look_at(root.position + b, Vector3.UP if absf((b - a).normalized().y) < 0.99 else Vector3.RIGHT)
 
 
+## Anneaux lumineux sur les cases cibles (révélées) de l'objectif en cours.
+func _refresh_markers(t: float) -> void:
+	var o := ObjectivesSystem.current(world)
+	var oid: String = o.get("id", "")
+	if oid != _marker_obj:
+		for m in _markers:
+			m.queue_free()
+		_markers = []
+		_marker_obj = oid
+	if _marker_mat == null:
+		_marker_mat = _mat(Color("#38f0c0"), 2.0, 0.8)
+	if oid == "":
+		return
+	var cells := ObjectivesSystem.target_cells(world, o)
+	if cells.size() > 24:
+		cells = []  # cible diffuse (ex. « le sol ») : l'indice texte suffit
+	if _markers.size() != cells.size():
+		for m in _markers:
+			m.queue_free()
+		_markers = []
+		for c in cells:
+			var mi := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 0.3
+			tm.outer_radius = 0.4
+			mi.mesh = tm
+			mi.material_override = _marker_mat
+			mi.position = _cell_pos(c) + Vector3(0, 0.08, 0)
+			mi.set_meta("cell", c)
+			add_child(mi)
+			_markers.append(mi)
+	_marker_mat.emission_energy_multiplier = 1.2 + 1.0 * sin(t * 3.0)
+	for m in _markers:
+		var c: Vector2i = m.get_meta("cell")
+		m.visible = not world.is_network(c)  # visible même dans l'inexploré : c'est un guide
+
+
 func _update_camera(delta: float) -> void:
 	var focus := _pseudopod.position
 	if _bot != null:
@@ -675,12 +758,25 @@ func _update_hud(delta: float) -> void:
 		ol.append(("[x] " if done else "[  ] ") + data.text("obj." + o.id))
 		if not done and not hinted and not o.get("hints", []).is_empty():
 			hinted = true
+			var cells := ObjectivesSystem.target_cells(world, o)
+			if not cells.is_empty():
+				var any_seen := false
+				for c in cells:
+					any_seen = any_seen or world.is_revealed(c)
+				var where := data.text(data.rooms[world.room_id_at(cells[0])].name)
+				ol.append("     " + (data.text("ui.target") if any_seen else data.text("ui.target_hidden")) % where)
 			ol.append("     " + data.text(o.hints[0]))
 	_hud_objectives.text = "\n".join(ol)
 
 	if _hover_cell.x >= 0:
 		var c := _hover_cell
 		var info := "%s · niveau %d" % [data.text(world.terrain_def(c).name), world.level_at(c)]
+		var sub = world.terrain_def(c).get("substrate")
+		if sub != null and world.is_revealed(c):
+			var forms := PackedStringArray()
+			for s_id in DifferentiationSystem.options(world, c):
+				forms.append(data.text(data.strains[s_id].name) + ("" if world.strain_unlocked(s_id) else " [verrouillée]"))
+			info += " · " + data.text("ui.substrate") % [data.text("sub." + str(sub)), " / ".join(forms)]
 		if not world.is_revealed(c):
 			info = data.text("reason.not_revealed")
 		elif world.is_network(c) and Input.is_key_pressed(KEY_SHIFT):
