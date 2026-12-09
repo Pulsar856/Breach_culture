@@ -10,6 +10,7 @@ const NetworkSystem := preload("res://sim/systems/network.gd")
 const MutationsSystem := preload("res://sim/systems/mutations.gd")
 const SURFACE_SHADER := preload("res://view/render/lab_surface.gdshader")
 const ORGANISM_SHADER := preload("res://view/render/organism.gdshader")
+const OUTLINE_SHADER := preload("res://view/render/organism_outline.gdshader")
 const HOVER_SHADER := preload("res://view/render/hover_ring.gdshader")
 const PRESENT_SHADER := preload("res://view/render/pixel_present.gdshader")
 const PALETTE_TEX := preload("res://assets/pixel/palette.png")
@@ -22,18 +23,18 @@ const TERRAIN_LOOK := {
 	"floor": [0, 0.0, "#4a5260", "floor_panels", "", 4], "cold_floor": [0, 0.0, "#4a5260", "cold_floor", "", 1],
 	"bench": [1, 0.0, "#76808c", "bench_top", "bench_front", 1],
 	"shelf": [2, 0.0, "", "floor_grate", "bench_front", 1], "cold_shelf": [2, 0.0, "", "floor_grate", "bench_front", 1],
-	"agar": [3, 0.22, "", "agar", "bench_front", 1], "cold_agar": [3, 0.18, "", "agar", "bench_front", 1],
+	"agar": [3, 0.06, "", "agar", "bench_front", 1], "cold_agar": [3, 0.06, "", "agar", "bench_front", 1],
 	"paper": [4, 0.10, "", "paper", "bench_front", 1], "starch": [4, 0.10, "", "starch", "bench_front", 1],
 	"condensation": [5, 0.25, "", "condensation", "", 1], "frost": [5, 0.2, "", "frost", "", 1],
 	"wall": [6, 0.0, "#3a4352", "wall", "wall", 1], "duct": [7, 0.0, "", "hazard", "", 1],
 }
 const REVEAL_FADE_S := 0.5
-const CORD_TINT := Color("#ff6fae")   # rose magenta des cordons (palette de la maquette)
+const CORD_TINT := Color("#ff4fb8")   # rose magenta des cordons (palette de la maquette)
 
 const LEVEL_H := 0.9    # relief exagéré : une paillasse se lit en vue plongeante
-const PPU := 16.0       # pixels (bas-résolution) par unité de monde = par case
+const PPU := 32.0       # pixels (bas-résolution) par unité de monde = par case
 const CAM_PITCH := 45.0 # vue plongeante 3/4
-const ZOOMS := [3, 4, 5, 6]   # facteurs d'agrandissement entiers (pixel art net)
+const ZOOMS := [1, 2, 3]      # facteurs d'agrandissement entiers (pixel art net) ; 1 = vue d'ensemble
 const FLOOR_H := 3.0   # écart vertical entre étages (diorama en gradins)
 const WALL_H := 1.8
 const SPEEDS := [0, 1, 2, 4, 8]
@@ -51,6 +52,7 @@ var _tile_slot: Dictionary = {}       # idx -> [MultiMesh, n° d'instance] (une 
 var _reveal: PackedFloat32Array       # idx -> fondu d'apparition 0..1
 var _revealing: Dictionary = {}       # idx -> true tant que le fondu court
 var _edges: PackedInt32Array          # idx -> bords soulignés (masque 4 bits)
+var _outline_mat: ShaderMaterial      # contour sombre commun à toutes les membranes
 var _cord_mat: ShaderMaterial         # membrane des cordons (flux/phase par instance)
 var _front_mat: ShaderMaterial
 var _strain_mats: Dictionary = {}     # forme -> membrane teintée
@@ -73,6 +75,7 @@ var _pseudopod: MeshInstance3D
 var _core_node: Node3D
 var _hover_node: MeshInstance3D
 var _hover_cell := Vector2i(-1, -1)
+var _zoom_at := Vector2i(-1, -1)
 
 var _hud_status: Label
 var _hud_objectives: Label
@@ -129,8 +132,11 @@ func _ready() -> void:
 			_hover_cell = Vector2i(int(hv[0]), int(hv[1]))
 		elif a == "--no-palette":       # diagnostic : présentation sans réduction de palette
 			(_present.material as ShaderMaterial).set_shader_parameter("mix_original", 1.0)
+		elif a.begins_with("--zoom-at="):   # captures : change de palier de zoom à l'image F (F:indice)
+			var za := a.trim_prefix("--zoom-at=").split(":")
+			_zoom_at = Vector2i(int(za[0]), int(za[1]))
 		elif a.begins_with("--zoom="):   # facteur entier 3..6 (captures)
-			_set_zoom(ZOOMS.find(int(a.trim_prefix("--zoom="))))
+			_set_zoom(ZOOMS.find(int(a.trim_prefix("--zoom="))))   # 1, 2 ou 3
 		elif a.begins_with("--cam-focus="):
 			var xz := a.trim_prefix("--cam-focus=").split_floats(",")
 			_cam_focus_override = Vector3(xz[0], 0.7, xz[1])
@@ -157,6 +163,9 @@ func _process(delta: float) -> void:
 	_update_hud(delta)
 	if not _perf.is_empty():
 		_sample_perf()
+	if _zoom_at.x >= 0 and Engine.get_process_frames() >= _zoom_at.x:
+		_set_zoom(_zoom_at.y)
+		_zoom_at = Vector2i(-1, -1)
 	if _shot_path != "":
 		_shot_frames -= 1
 		if _shot_frames <= 0:
@@ -368,11 +377,8 @@ func _build_environment() -> void:
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.0
 	if not _compat:
-		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = 0.018
-		env.volumetric_fog_albedo = Color("#a9c4dc")
-		env.volumetric_fog_anisotropy = 0.55
-		env.volumetric_fog_length = 48.0
+		# Pas de brouillard volumétrique : son tampon 3D se réinitialise à chaque palier de zoom
+		# (éclair d'une image). Les rayons de lumière sont des cônes additifs, comme en web.
 		env.ssao_enabled = true             # ancre les paillasses et les cordons au sol
 		env.ssao_radius = 0.9
 		env.ssao_intensity = 1.6
@@ -425,7 +431,7 @@ func _build_environment() -> void:
 	layer.add_child(_present)
 	add_child(layer)
 	get_viewport().size_changed.connect(_resize_lowres)
-	_resize_lowres()
+	_set_zoom(_zoom_idx)
 
 
 ## Taille du rendu bas-résolution = taille de la fenêtre / facteur de zoom entier.
@@ -445,6 +451,8 @@ func _set_zoom(i: int) -> void:
 		return
 	_zoom_idx = i
 	_resize_lowres()
+	# Flou de bascule en vue d'ensemble seulement : de près, tout reste net.
+	(_present.material as ShaderMaterial).set_shader_parameter("tilt_blur", 1.0 if ZOOMS[i] == 1 else 0.0)
 
 
 func _build_board() -> void:
@@ -664,6 +672,10 @@ func _org_material(params: Dictionary) -> ShaderMaterial:
 	m.shader = ORGANISM_SHADER
 	for k in params:
 		m.set_shader_parameter(k, params[k])
+	if _outline_mat == null:
+		_outline_mat = ShaderMaterial.new()
+		_outline_mat.shader = OUTLINE_SHADER
+	m.next_pass = _outline_mat
 	return m
 
 
@@ -676,8 +688,8 @@ func _org_instance(mesh: Mesh, mat: ShaderMaterial) -> MeshInstance3D:
 
 
 func _build_actors() -> void:
-	_cord_mat = _org_material({"glow": 1.3, "tint": CORD_TINT, "tint_amount": 0.85, "use_custom": true})
-	_front_mat = _org_material({"glow": 0.6, "tint": Color("#fff3d6"), "tint_amount": 0.5, "opacity": 0.75})
+	_cord_mat = _org_material({"glow": 0.7, "tint": CORD_TINT, "tint_amount": 0.7, "use_custom": true})
+	_front_mat = _org_material({"glow": 0.6, "tint": Color("#ffc2dc"), "tint_amount": 0.5, "opacity": 0.75})
 	for st in data.strains:
 		_strain_mats[st] = _org_material({"glow": 0.35, "tint": Color(data.strains[st].visual.color),
 			"tint_amount": 0.6, "throb": 0.05})
@@ -723,12 +735,12 @@ func _build_actors() -> void:
 	nm.radius = 0.16
 	nm.height = 0.26
 	nucleus.mesh = nm
-	nucleus.material_override = _mat(Color("#ffb35a"), 1.6)
+	nucleus.material_override = _mat(Color("#ffd6ec"), 1.1)
 	nucleus.position.y = 0.02
 	_core_node.add_child(nucleus)
 	var core_light := OmniLight3D.new()
-	core_light.light_color = Color("#ffb35a")
-	core_light.light_energy = 1.4
+	core_light.light_color = Color("#ff4fb8")   # halo magenta : l'organisme colore son substrat
+	core_light.light_energy = 1.2
 	core_light.omni_range = 4.5
 	core_light.light_volumetric_fog_energy = 1.5
 	core_light.position.y = 0.35

@@ -322,6 +322,83 @@ pour ce projet (`tools/mockup/lab_mockup.py`), sous la licence du dépôt.
 """
 
 
+# --- affinage : ×2 (EPX), volume, lumière de bord, contour -------------------------------
+
+SCALE = 2          # les assets sont dessinés à 16 px/case, le jeu rend à 32 px/case
+BAYER2 = np.array([[0.0, 0.5], [0.75, 0.25]]) - 0.375
+
+
+def epx(a):
+    """Scale2x (EPX) : agrandit ×2 en arrondissant les diagonales (pas de flou, pas de nouvelle couleur)."""
+    h, w = a.shape[:2]
+    pad = np.pad(a, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    P_ = pad[1:-1, 1:-1]
+    A, B, C, D = pad[:-2, 1:-1], pad[1:-1, 2:], pad[1:-1, :-2], pad[2:, 1:-1]   # haut, droite, gauche, bas
+    eq = lambda x, y: np.all(x == y, axis=-1)
+    out = np.zeros((h * 2, w * 2, a.shape[2]), a.dtype)
+    c1 = np.where((eq(C, A) & ~eq(C, D) & ~eq(A, B))[..., None], A, P_)
+    c2 = np.where((eq(A, B) & ~eq(A, C) & ~eq(B, D))[..., None], B, P_)
+    c3 = np.where((eq(D, C) & ~eq(D, B) & ~eq(C, A))[..., None], C, P_)
+    c4 = np.where((eq(B, D) & ~eq(B, A) & ~eq(D, C))[..., None], D, P_)
+    out[0::2, 0::2], out[0::2, 1::2], out[1::2, 0::2], out[1::2, 1::2] = c1, c2, c3, c4
+    return out
+
+
+def refine_sprite(name, outline=True):
+    """Agrandit un sprite ×2 puis lui donne du volume : dégradé vertical tramé (haut éclairé, pied
+    dans l'ombre), liseré de lumière froide sur les bords hauts, contour sombre détaché du sol."""
+    path = os.path.join(OUT, "sprites", f"{name}.png")
+    a = np.asarray(Image.open(path).convert("RGBA"), float) / 255.0
+    big = epx(a)
+    if outline:   # 1 px de marge pour que le contour ne soit pas rogné
+        big = np.pad(big, ((1, 1), (1, 1), (0, 0)))
+    rgbv, al = big[..., :3], big[..., 3] > 0.5
+    h, w = al.shape
+    ys = np.arange(h)[:, None] / max(h - 1, 1)
+    shade = 1.10 - 0.28 * ys                                          # volume : du haut vers le pied
+    dither = np.tile(BAYER2, (h // 2 + 1, w // 2 + 1))[:h, :w] * 0.06
+    lit = np.clip(rgbv * shade[..., None] + dither[..., None], 0, 1)
+    up = np.pad(al, ((1, 0), (0, 0)))[:-1]
+    left = np.pad(al, ((0, 0), (1, 0)))[:, :-1]
+    rim = al & (~up | ~left)
+    lit[rim] = np.clip(lit[rim] * 1.18 + np.array([0.04, 0.06, 0.1]), 0, 1)   # liseré froid
+    q = nearest(lit.reshape(-1, 3)).reshape(h, w, 3)
+    alpha = al.astype(float)
+    if outline:
+        n = np.zeros_like(al)
+        n[1:] |= al[:-1]; n[:-1] |= al[1:]; n[:, 1:] |= al[:, :-1]; n[:, :-1] |= al[:, 1:]
+        edge = n & ~al
+        q[edge] = PAL[0]
+        alpha[edge] = 1.0
+    Image.fromarray((np.concatenate([q, alpha[..., None]], -1) * 255).astype(np.uint8), "RGBA").save(path)
+    epath = os.path.join(OUT, "sprites", f"{name}_emit.png")
+    if os.path.exists(epath):
+        e = np.asarray(Image.open(epath).convert("RGB"), np.uint8)
+        e2 = np.repeat(np.repeat(e, 2, 0), 2, 1)
+        if outline:   # même marge que l'albédo (le contour n'émet pas)
+            e2 = np.pad(e2, ((1, 1), (1, 1), (0, 0)))
+        Image.fromarray(e2, "RGB").save(epath)
+
+
+def refine_tile(rel):
+    path = os.path.join(OUT, rel)
+    im = Image.open(path).convert("RGB")
+    a = np.asarray(im, np.uint8)
+    Image.fromarray(epx(a), "RGB").save(path)
+
+
+def refine_all(manifest):
+    for name, m in manifest.items():
+        ol = not name.endswith("_wall")
+        refine_sprite(name, outline=ol)
+        for k in ("w", "h", "ax", "ay"):
+            m[k] = m[k] * SCALE + (2 if ol and k in ("w", "h") else 1 if ol else 0)
+        m["scale"] = SCALE
+    for fn in os.listdir(os.path.join(OUT, "tiles")):
+        if fn.endswith(".png"):
+            refine_tile(os.path.join("tiles", fn))
+
+
 def main():
     os.makedirs(os.path.join(OUT, "sprites"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "tiles"), exist_ok=True)
@@ -329,6 +406,7 @@ def main():
     build_pack_assets(manifest)
     build_generated(manifest)
     build_tiles()
+    refine_all(manifest)
     with open(os.path.join(OUT, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=1, sort_keys=True)
     with open(os.path.join(OUT, "CREDITS.md"), "w") as f:

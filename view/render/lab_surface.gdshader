@@ -11,7 +11,7 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 // 6 mur · 7 tôle (gaine) · 8 neutre
 uniform int pattern = 8;
 uniform vec4 base_color : source_color = vec4(0.5, 0.5, 0.5, 1.0);
-uniform float texel_density = 16.0;
+uniform float texel_density = 32.0;   // = PPU du rendu pixel art
 uniform float glow = 0.0;          // auto-éclairement léger : les substrats restent lisibles de nuit
 uniform vec4 fog_color : source_color = vec4(0.20, 0.19, 0.38, 1.0);
 uniform float self_lit = 0.2;   // auto-éclairement des textures pixel art : couleurs de palette lisibles de nuit
@@ -89,8 +89,10 @@ void fragment() {
 		metal = pattern == 2 ? 0.4 : 0.0;
 		emit = glow + self_lit;
 		if (top && (pattern == 1 || pattern == 2)) {
-			if (edge < 1.0) { col = edge_color.rgb; emit = max(emit, 0.4); }   // chant lumineux : lecture des niveaux
-			else if (edge < 2.0) col *= 0.6;
+			// chant lumineux biseauté : reflet clair, filet cyan, ombre portée (lecture des niveaux)
+			if (edge < 1.0) { col = mix(edge_color.rgb, vec3(1.0), 0.55); emit = max(emit, 0.7); }
+			else if (edge < 2.0) { col = edge_color.rgb; emit = max(emit, 0.45); }
+			else if (edge < 4.0) col *= 0.62;
 		}
 	} else if (pattern == 0) {
 		// Dalles de vinyle : joint d'un texel, teinte par dalle, mouchetis discret.
