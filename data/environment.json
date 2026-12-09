@@ -1,20 +1,194 @@
 {
-  "axes": ["temperature", "humidity", "light", "nutrients"],
+  "axes": [
+    "temperature",
+    "humidity",
+    "light",
+    "nutrients"
+  ],
   "levels": 4,
   "terrains": [
-    { "id": "wall", "name": "loc:terrain.wall", "passable": false, "substrate": null,
-      "env": { "temperature": 1, "humidity": 0, "light": 0, "nutrients": 0 }, "color": "#141a26" },
-    { "id": "floor", "name": "loc:terrain.floor", "passable": true, "substrate": null,
-      "env": { "temperature": 1, "humidity": 1, "light": 1, "nutrients": 0 }, "color": "#2b3038" },
-    { "id": "bench", "name": "loc:terrain.bench", "passable": true, "substrate": null,
-      "env": { "temperature": 2, "humidity": 1, "light": 2, "nutrients": 0 }, "color": "#8a949e" },
-    { "id": "shelf", "name": "loc:terrain.shelf", "passable": true, "substrate": null,
-      "env": { "temperature": 2, "humidity": 0, "light": 1, "nutrients": 0 }, "color": "#5b6470" },
-    { "id": "agar", "name": "loc:terrain.agar", "passable": true, "substrate": "agar",
-      "env": { "temperature": 2, "humidity": 2, "light": 2, "nutrients": 3 }, "color": "#e8d690" },
-    { "id": "paper", "name": "loc:terrain.paper", "passable": true, "substrate": "cellulose",
-      "env": { "temperature": 2, "humidity": 1, "light": 1, "nutrients": 1 }, "color": "#efe6d2" },
-    { "id": "condensation", "name": "loc:terrain.condensation", "passable": true, "substrate": "water",
-      "env": { "temperature": 1, "humidity": 3, "light": 1, "nutrients": 0 }, "color": "#9fd8ff" }
+    {
+      "id": "wall",
+      "name": "loc:terrain.wall",
+      "passable": false,
+      "substrate": null,
+      "env": {
+        "temperature": 1,
+        "humidity": 0,
+        "light": 0,
+        "nutrients": 0
+      },
+      "color": "#141a26"
+    },
+    {
+      "id": "floor",
+      "name": "loc:terrain.floor",
+      "passable": true,
+      "substrate": null,
+      "env": {
+        "temperature": 1,
+        "humidity": 1,
+        "light": 1,
+        "nutrients": 0
+      },
+      "color": "#2b3038"
+    },
+    {
+      "id": "bench",
+      "name": "loc:terrain.bench",
+      "passable": true,
+      "substrate": null,
+      "env": {
+        "temperature": 2,
+        "humidity": 1,
+        "light": 2,
+        "nutrients": 0
+      },
+      "color": "#8a949e"
+    },
+    {
+      "id": "shelf",
+      "name": "loc:terrain.shelf",
+      "passable": true,
+      "substrate": null,
+      "env": {
+        "temperature": 2,
+        "humidity": 0,
+        "light": 1,
+        "nutrients": 0
+      },
+      "color": "#5b6470"
+    },
+    {
+      "id": "agar",
+      "name": "loc:terrain.agar",
+      "passable": true,
+      "substrate": "agar",
+      "env": {
+        "temperature": 2,
+        "humidity": 2,
+        "light": 2,
+        "nutrients": 3
+      },
+      "color": "#e8d690"
+    },
+    {
+      "id": "paper",
+      "name": "loc:terrain.paper",
+      "passable": true,
+      "substrate": "cellulose",
+      "env": {
+        "temperature": 2,
+        "humidity": 1,
+        "light": 1,
+        "nutrients": 1
+      },
+      "color": "#efe6d2"
+    },
+    {
+      "id": "condensation",
+      "name": "loc:terrain.condensation",
+      "passable": true,
+      "substrate": "water",
+      "env": {
+        "temperature": 1,
+        "humidity": 3,
+        "light": 1,
+        "nutrients": 0
+      },
+      "color": "#9fd8ff"
+    },
+    {
+      "id": "void",
+      "name": "loc:terrain.void",
+      "passable": false,
+      "substrate": null,
+      "env": {
+        "temperature": 1,
+        "humidity": 0,
+        "light": 0,
+        "nutrients": 0
+      },
+      "color": "#000000",
+      "hidden": true
+    },
+    {
+      "id": "duct",
+      "name": "loc:terrain.duct",
+      "passable": true,
+      "substrate": null,
+      "env": {
+        "temperature": 1,
+        "humidity": 1,
+        "light": 0,
+        "nutrients": 0
+      },
+      "color": "#3d4654"
+    },
+    {
+      "id": "cold_floor",
+      "name": "loc:terrain.cold_floor",
+      "passable": true,
+      "substrate": null,
+      "env": {
+        "temperature": 0,
+        "humidity": 2,
+        "light": 1,
+        "nutrients": 0
+      },
+      "color": "#33485c"
+    },
+    {
+      "id": "cold_shelf",
+      "name": "loc:terrain.cold_shelf",
+      "passable": true,
+      "substrate": null,
+      "env": {
+        "temperature": 0,
+        "humidity": 2,
+        "light": 1,
+        "nutrients": 0
+      },
+      "color": "#6f8aa3"
+    },
+    {
+      "id": "cold_agar",
+      "name": "loc:terrain.cold_agar",
+      "passable": true,
+      "substrate": "agar",
+      "env": {
+        "temperature": 0,
+        "humidity": 2,
+        "light": 1,
+        "nutrients": 3
+      },
+      "color": "#c9c48e"
+    },
+    {
+      "id": "starch",
+      "name": "loc:terrain.starch",
+      "passable": true,
+      "substrate": "starch",
+      "env": {
+        "temperature": 0,
+        "humidity": 2,
+        "light": 1,
+        "nutrients": 3
+      },
+      "color": "#f3efe2"
+    },
+    {
+      "id": "frost",
+      "name": "loc:terrain.frost",
+      "passable": true,
+      "substrate": "water",
+      "env": {
+        "temperature": 0,
+        "humidity": 3,
+        "light": 1,
+        "nutrients": 0
+      },
+      "color": "#cfeeff"
+    }
   ]
 }

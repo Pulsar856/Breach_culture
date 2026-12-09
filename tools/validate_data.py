@@ -25,9 +25,9 @@ REQUIRED = {
     "pathway": {"id": str, "inputs": dict, "output": str, "time": (int, float)},
     "mutation": {"id": str, "name": str, "cost": int, "requires": list, "effects": list},
     "objective": {"id": str, "type": str, "params": dict, "reward": dict},
-    "room": {"id": str, "legend": dict, "tiles": list, "levels": list, "core": list},
+    "room": {"id": str, "legend": dict, "tiles": list, "levels": list},
 }
-OBJECTIVE_TYPES = {"have_form", "reach_terrain", "reach_level", "accumulate", "network_size"}
+OBJECTIVE_TYPES = {"have_form", "reach_terrain", "reach_level", "reach_room", "accumulate", "network_size"}
 EFFECT_TYPES = {"unlock_strain", "multiply", "shift_range"}
 
 
@@ -96,6 +96,10 @@ def check_references(d: simlib.GameData, errors: list) -> None:
     for room in d.rooms.values():
         check_schema("room", room, errors)
         _check_room(d, room, errors)
+    for b in d.buildings.values():
+        _check_building(d, b, errors)
+    if d.balance.get("building") not in d.buildings:
+        errors.append("balance.building : bâtiment inconnu")
     _check_locale(d, errors)
 
 
@@ -133,16 +137,35 @@ def _check_room(d: simlib.GameData, room: dict, errors: list) -> None:
                 errors.append(f"room {room['id']}: symbole '{ch}' sans terrain")
         if not lrow.isdigit():
             errors.append(f"room {room['id']}: niveaux non numériques ligne {y}")
-    x, y = room.get("core", [-1, -1])
+    if "core" not in room:
+        return
+    x, y = room["core"]
     if not (0 <= x < w and 0 <= y < len(tiles)):
         errors.append(f"room {room['id']}: noyau hors grille")
     elif not d.terrains.get(room["legend"].get(tiles[y][x]), {}).get("passable"):
         errors.append(f"room {room['id']}: noyau sur une case infranchissable")
 
 
+def _check_building(d: simlib.GameData, b: dict, errors: list) -> None:
+    for e in b.get("rooms", []):
+        if e.get("room") not in d.rooms:
+            errors.append(f"building {b.get('id')}: salle inconnue '{e.get('room')}'")
+            return
+    if "core" not in d.rooms.get(b.get("core_room"), {}):
+        errors.append(f"building {b['id']}: la salle du noyau n'a pas de noyau")
+        return
+    bld = simlib.Building(d, b)
+    if bld.overlaps:
+        errors.append(f"building {b['id']}: salles superposées en {bld.overlaps[:3]}")
+    for a, ends in bld.links.items():
+        for c in [a] + ends:
+            if not bld.cells.get(c, {}).get("passable"):
+                errors.append(f"building {b['id']}: bouche de gaine infranchissable en {c}")
+
+
 def _check_locale(d: simlib.GameData, errors: list) -> None:
     keys = []
-    for group in (d.terrains, d.resources, d.strains, d.mutations, d.rooms):
+    for group in (d.terrains, d.resources, d.strains, d.mutations, d.rooms, d.buildings):
         keys += [v.get("name", "") for v in group.values()]
     for o in d.objectives:
         keys.append("obj." + o.get("id", ""))
@@ -154,55 +177,37 @@ def _check_locale(d: simlib.GameData, errors: list) -> None:
 
 # --- Atteignabilité --------------------------------------------------------------
 
-def reachable_cells(d: simlib.GameData, room: dict, climb_up: bool = True) -> set[tuple[int, int]]:
-    """Cases franchissables connectées au noyau (4-voisinage). Sans `climb_up`, on ne peut
-    que rester au même niveau ou descendre (monter exige la ressource d'escalade)."""
-    tiles, levels = room["tiles"], room["levels"]
-    h, w = len(tiles), len(tiles[0])
-
-    def passable(x: int, y: int) -> bool:
-        return 0 <= x < w and 0 <= y < h and d.terrains[room["legend"][tiles[y][x]]]["passable"]
-
-    start = tuple(room["core"])
-    seen, q = {start}, deque([start])
-    while q:
-        x, y = q.popleft()
-        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            n = (x + dx, y + dy)
-            if n not in seen and passable(*n) and (climb_up or int(levels[n[1]][n[0]]) <= int(levels[y][x])):
-                seen.add(n)
-                q.append(n)
-    return seen
-
-
 def check_reachability(d: simlib.GameData, errors: list) -> dict:
-    """Pour chaque salle, simule l'ouverture progressive : objectifs atteints -> points ->
-    mutations -> nouvelles souches -> nouvelles ressources -> nouveaux objectifs.
-    Renvoie {room: [objectifs atteignables dans l'ordre]} pour le rapport."""
+    """Pour chaque bâtiment, simule l'ouverture progressive : objectifs atteints -> points ->
+    mutations -> nouvelles souches -> nouvelles ressources (dont l'EPS qui permet de monter)
+    -> nouvelles cases -> nouveaux objectifs. Renvoie {bâtiment: [objectifs dans l'ordre]}."""
     report = {}
     climb_res = d.balance.get("network", {}).get("climb_up_resource")
-    for room in d.rooms.values():
+    for b in d.buildings.values():
+        bld = simlib.Building(d, b)
         unlocked: set[str] = set()
         bought: set[str] = set()
         done: list[str] = []
         points = 0
-        progress = True
         res: set[str] = set()
         n_cells = 0
+        progress = True
         while progress:
             progress = False
-            cells = reachable_cells(d, room, climb_up=climb_res is None or climb_res in res)
+            cells = bld.reachable(climb_up=climb_res is None or climb_res in res)
             if len(cells) > n_cells:
                 n_cells = len(cells)
                 progress = True
-            terrains = {room["legend"][room["tiles"][y][x]] for x, y in cells}
-            levels = {int(room["levels"][y][x]) for x, y in cells}
+            info = [bld.cells[c] for c in cells]
+            terrains = {i["terrain"] for i in info}
+            levels = {i["level"] for i in info}
+            room_ids = {i["room"] for i in info}
             substrates = {d.terrains[t].get("substrate") for t in terrains} - {None}
             strains = {
                 s for sub in substrates for s in d.differentiation.get(sub, [])
                 if "requires" not in d.strains[s] or s in unlocked
             }
-            res = res | {d.strains[s]["produces"]["resource"] for s in strains if d.strains[s].get("produces")}
+            res |= {d.strains[s]["produces"]["resource"] for s in strains if d.strains[s].get("produces")}
             grew = True
             while grew:
                 grew = False
@@ -218,6 +223,7 @@ def check_reachability(d: simlib.GameData, errors: list) -> dict:
                     (t == "have_form" and prm.get("strain") in strains)
                     or (t == "reach_terrain" and prm.get("terrain") in terrains)
                     or (t == "reach_level" and prm.get("level") in levels)
+                    or (t == "reach_room" and prm.get("room") in room_ids)
                     or (t == "accumulate" and prm.get("resource") in res)
                     or (t == "network_size" and prm.get("size", 0) <= len(cells))
                 )
@@ -225,23 +231,39 @@ def check_reachability(d: simlib.GameData, errors: list) -> dict:
                     done.append(o["id"])
                     points += o["reward"].get("mutation_points", 0)
                     progress = True
-            # Achat glouton : seulement les mutations qui débloquent une souche utile.
-            for m in sorted(d.mutations.values(), key=lambda m: m["cost"]):
-                if m["id"] in bought or m["cost"] > points:
+            # Achat glouton : seulement les mutations qui débloquent une souche, ou leurs prérequis.
+            wanted = _needed_mutations(d, unlocked)
+            for m in sorted(d.mutations.values(), key=lambda m: (m["cost"], m["id"])):
+                if m["id"] in bought or m["id"] not in wanted or m["cost"] > points:
                     continue
                 if not set(m.get("requires", [])) <= bought:
                     continue
-                gives = {e["strain"] for e in m["effects"] if e["type"] == "unlock_strain"}
-                if gives - unlocked:
-                    bought.add(m["id"])
-                    unlocked |= gives
-                    points -= m["cost"]
-                    progress = True
-        missing = [o["id"] for o in d.objectives if o["id"] not in done]
-        for oid in missing:
-            errors.append(f"room {room['id']}: objectif inatteignable '{oid}'")
-        report[room["id"]] = done
+                bought.add(m["id"])
+                unlocked |= {e["strain"] for e in m["effects"] if e["type"] == "unlock_strain"}
+                points -= m["cost"]
+                progress = True
+        for oid in [o["id"] for o in d.objectives if o["id"] not in done]:
+            errors.append(f"building {b['id']}: objectif inatteignable '{oid}'")
+        total_cost = sum(m["cost"] for m in d.mutations.values())
+        total_pts = sum(o["reward"].get("mutation_points", 0) for o in d.objectives)
+        if total_pts < total_cost:
+            # Pas une erreur : un choix de lignée, mais à connaître.
+            print(f"note: {total_pts} points pour {total_cost} de mutations : tout ne s'achète pas.")
+        report[b["id"]] = done
     return report
+
+
+def _needed_mutations(d: simlib.GameData, unlocked: set[str]) -> set[str]:
+    """Mutations qui débloquent une souche encore verrouillée, et leurs prérequis."""
+    out: set[str] = set()
+    stack = [m["id"] for m in d.mutations.values()
+             if any(e["type"] == "unlock_strain" and e["strain"] not in unlocked for e in m["effects"])]
+    while stack:
+        m = stack.pop()
+        if m not in out:
+            out.add(m)
+            stack += d.mutations[m].get("requires", [])
+    return out
 
 
 def validate(data_dir: Path = simlib.DATA_DIR) -> tuple[list[str], dict]:

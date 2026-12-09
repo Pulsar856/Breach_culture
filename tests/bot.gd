@@ -74,8 +74,7 @@ static func shortest_path(w: SimWorld, target: Vector2i) -> Array:
 		head += 1
 		if c == target:
 			break
-		for d in SimWorld.DIRS:
-			var n: Vector2i = c + d
+		for n in w.neighbors(c):
 			if w.is_passable(n) and not prev.has(n):
 				prev[n] = c
 				queue.append(n)

@@ -9,8 +9,10 @@ const ExplorationSystem := preload("res://sim/systems/exploration.gd")
 
 
 static func cost(w: SimWorld, target: Vector2i, from: Vector2i) -> float:
-	var dist := absi(target.x - w.core.x) + absi(target.y - w.core.y)
+	var dist := mini(maxi(w.dist_map[w.idx(target)], 0), int(w.data.bal("network.distance_cap")))
 	var c := float(w.data.bal("network.base_cost")) + float(w.data.bal("network.cost_per_distance")) * dist
+	if w.is_link(target, from):
+		c *= float(w.data.bal("network.duct_multiplier"))
 	var dlevel := absi(w.level_at(target) - w.level_at(from))
 	if dlevel > 0:
 		# Escalade : ×m par niveau franchi (m = 2 par défaut, réduit par mutation).
@@ -22,8 +24,7 @@ static func cost(w: SimWorld, target: Vector2i, from: Vector2i) -> float:
 static func best_parent(w: SimWorld, c: Vector2i) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var best_d := 1 << 30
-	for d in SimWorld.DIRS:
-		var n: Vector2i = c + d
+	for n in w.neighbors(c):
 		if w.is_network(n) or _in_front(w, n):
 			var dl := absi(w.level_at(n) - w.level_at(c))
 			if dl < best_d:
@@ -101,8 +102,7 @@ static func retract_preview(w: SimWorld, c: Vector2i) -> Dictionary:
 	while head < queue.size():
 		var cur: Vector2i = queue[head]
 		head += 1
-		for d in SimWorld.DIRS:
-			var n: Vector2i = cur + d
+		for n in w.neighbors(cur):
 			if n != c and w.is_network(n) and not keep.has(w.idx(n)):
 				keep[w.idx(n)] = true
 				queue.append(n)
@@ -134,8 +134,8 @@ static func retract(w: SimWorld, c: Vector2i) -> Dictionary:
 	var ratio := float(w.data.bal("network.retract_refund"))
 	for f in w.front:
 		var attached := false
-		for d in SimWorld.DIRS:
-			if w.is_network(f.cell + d):
+		for n in w.neighbors(f.cell):
+			if w.is_network(n):
 				attached = true
 		if attached:
 			kept.append(f)

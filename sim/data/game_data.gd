@@ -15,6 +15,7 @@ var pathways: Dictionary = {}        # id -> def
 var mutations: Dictionary = {}       # id -> def
 var objectives: Array = []           # ordre du fichier conservé
 var rooms: Dictionary = {}           # id -> def
+var buildings: Dictionary = {}       # id -> def
 var locale: Dictionary = {}
 var errors: PackedStringArray = []
 
@@ -32,19 +33,35 @@ static func load_from_dir(dir: String = "res://data") -> GameData:
 	d.mutations = d._index(d._read(dir + "/mutations.json", []), "mutations")
 	d.objectives = d._read(dir + "/objectives.json", [])
 	d.locale = d._read(dir + "/locale/fr.json", {})
-	var rdir := DirAccess.open(dir + "/rooms")
-	if rdir == null:
-		d.errors.append("rooms/: dossier introuvable")
-	else:
-		var names := rdir.get_files()
-		names.sort()
-		for f in names:
-			if f.ends_with(".json"):
-				var room: Dictionary = d._read(dir + "/rooms/" + f, {})
-				if room.has("id"):
-					d.rooms[room.id] = room
+	d.rooms = d._read_dir(dir + "/rooms")
+	d.buildings = d._read_dir(dir + "/buildings")
 	d._validate()
 	return d
+
+
+func _read_dir(path: String) -> Dictionary:
+	var out := {}
+	var da := DirAccess.open(path)
+	if da == null:
+		errors.append("%s : dossier introuvable" % path)
+		return out
+	var names := da.get_files()
+	names.sort()
+	for f in names:
+		if f.ends_with(".json"):
+			var item: Dictionary = _read(path + "/" + f, {})
+			if item.has("id"):
+				out[item.id] = item
+	return out
+
+
+func has_bal(path: String) -> bool:
+	var cur: Variant = balance
+	for k in path.split("."):
+		if typeof(cur) != TYPE_DICTIONARY or not (cur as Dictionary).has(k):
+			return false
+		cur = cur[k]
+	return true
 
 
 func is_valid() -> bool:
@@ -130,6 +147,8 @@ func _validate() -> void:
 		for e in m.get("effects", []):
 			if e.get("type") == "unlock_strain" and not strains.has(e.get("strain", "")):
 				errors.append("mutation %s: souche inconnue" % m.id)
+			if e.get("type") == "multiply" and not has_bal(str(e.get("stat", ""))):
+				errors.append("mutation %s: statistique inconnue '%s'" % [m.id, e.get("stat")])
 	for o in objectives:
 		var prm: Dictionary = o.get("params", {})
 		match o.get("type"):
@@ -142,12 +161,19 @@ func _validate() -> void:
 			"accumulate":
 				if not resources.has(prm.get("resource", "")):
 					errors.append("objective %s: ressource inconnue" % o.id)
+			"reach_room":
+				if not rooms.has(prm.get("room", "")):
+					errors.append("objective %s: salle inconnue" % o.id)
 			"reach_level", "network_size":
 				pass
 			_:
 				errors.append("objective %s: type inconnu '%s'" % [o.get("id", "?"), o.get("type")])
 	for room in rooms.values():
 		_validate_room(room)
+	for b in buildings.values():
+		_validate_building(b)
+	if not buildings.has(str(balance.get("building", ""))):
+		errors.append("balance.building : bâtiment inconnu")
 
 
 func _validate_room(room: Dictionary) -> void:
@@ -165,6 +191,27 @@ func _validate_room(room: Dictionary) -> void:
 			var tid = room.legend.get(ch)
 			if tid == null or not terrains.has(tid):
 				errors.append("room %s: symbole '%s' sans terrain" % [room.id, ch])
-	var c: Array = room.get("core", [])
-	if c.size() != 2 or c[0] < 0 or c[1] < 0 or c[0] >= w or c[1] >= tiles.size():
-		errors.append("room %s: position du noyau invalide" % room.id)
+	if room.has("core"):
+		var c: Array = room.core
+		if not _local_ok(room, c):
+			errors.append("room %s: position du noyau invalide" % room.id)
+
+
+func _local_ok(room: Dictionary, c: Array) -> bool:
+	if c.size() != 2 or c[0] < 0 or c[1] < 0 or c[0] >= room.tiles[0].length() or c[1] >= room.tiles.size():
+		return false
+	return terrains.get(room.legend.get(room.tiles[int(c[1])][int(c[0])]), {}).get("passable", false)
+
+
+func _validate_building(b: Dictionary) -> void:
+	for e in b.get("rooms", []):
+		if not rooms.has(e.get("room", "")):
+			errors.append("building %s: salle inconnue '%s'" % [b.id, e.get("room")])
+			return
+	var core_room: Dictionary = rooms.get(b.get("core_room", ""), {})
+	if not core_room.has("core"):
+		errors.append("building %s: la salle du noyau n'a pas de noyau" % b.id)
+	for l in b.get("links", []):
+		for end in [l.a, l.b]:
+			if not rooms.has(end.room) or not _local_ok(rooms[end.room], end.cell):
+				errors.append("building %s: extrémité de gaine invalide %s" % [b.id, end])

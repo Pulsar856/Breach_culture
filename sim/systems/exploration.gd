@@ -2,22 +2,44 @@ extends RefCounted
 ## Pseudopode éclaireur pilotable : révèle le terrain, reste attaché au réseau.
 
 
-static func tether_distance(w: SimWorld, c: Vector2i) -> int:
-	var best := 1 << 30
-	for i in w.network.size():
-		if w.network[i] == 1:
-			var d := absi(c.x - i % w.width) + absi(c.y - i / w.width)
-			if d < best:
-				best = d
-	return best
+## Distance de chemin (cases franchissables, gaines comprises) jusqu'au réseau le plus proche,
+## explorée jusqu'à `limit` ; renvoie limit + 1 au-delà.
+static func tether_distance(w: SimWorld, c: Vector2i, limit: int = -1) -> int:
+	if limit < 0:
+		limit = int(w.data.bal("pseudopod.tether"))
+	if w.is_network(c):
+		return 0
+	var seen := {c: 0}
+	var q := [c]
+	var head := 0
+	while head < q.size():
+		var cur: Vector2i = q[head]
+		head += 1
+		var d: int = seen[cur]
+		if d >= limit:
+			continue
+		for n in w.neighbors(cur):
+			if seen.has(n) or not w.is_passable(n):
+				continue
+			if w.is_network(n):
+				return d + 1
+			seen[n] = d + 1
+			q.append(n)
+	return limit + 1
 
 
+## dir = (0,0) : traverser la gaine sur laquelle se trouve le pseudopode.
 static func move(w: SimWorld, dir: Vector2i) -> Dictionary:
-	if absi(dir.x) + absi(dir.y) != 1:
+	if absi(dir.x) + absi(dir.y) > 1:
 		return SimWorld.fail("unknown")
 	if w.pseudopod_cooldown > 0:
 		return SimWorld.fail("cooldown")
 	var target := w.pseudopod + dir
+	if dir == Vector2i.ZERO:
+		var ls: Array = w.links.get(w.idx(w.pseudopod), [])
+		if ls.is_empty():
+			return SimWorld.fail("no_link")
+		target = ls[0]
 	if not w.is_passable(target):
 		return SimWorld.fail("not_passable")
 	if tether_distance(w, target) > int(w.data.bal("pseudopod.tether")):
@@ -31,6 +53,6 @@ static func move(w: SimWorld, dir: Vector2i) -> Dictionary:
 	w.energy -= k
 	w.pseudopod = target
 	w.pseudopod_cooldown = int(round(float(w.data.bal("pseudopod.step_interval_s")) / w.dt))
-	w.reveal(target, int(w.data.bal("pseudopod.reveal_radius")))
+	w.reveal(target, int(round(w.stat("pseudopod.reveal_radius"))))
 	w.emit("pseudopod_moved", {"cell": target})
 	return SimWorld.ok()

@@ -42,7 +42,7 @@ static func deposit(w: SimWorld, i: int, res: String, amount: float) -> bool:
 	return true
 
 
-## Recalcule l'arbre de routage (dérivé, non sauvegardé). Déterministe : BFS dans l'ordre DIRS,
+## Recalcule l'arbre de routage (dérivé, non sauvegardé). Déterministe : BFS dans l'ordre de neighbors(),
 ## égalités d'épaisseur départagées par l'ordre des directions.
 static func rebuild_tree(w: SimWorld) -> void:
 	var n := w.width * w.height
@@ -60,8 +60,7 @@ static func rebuild_tree(w: SimWorld) -> void:
 		var i: int = order[head]
 		head += 1
 		var c := Vector2i(i % w.width, i / w.width)
-		for d in SimWorld.DIRS:
-			var nc: Vector2i = c + d
+		for nc in w.neighbors(c):
 			if w.is_network(nc) and w.depth[w.idx(nc)] < 0:
 				w.depth[w.idx(nc)] = w.depth[i] + 1
 				order.append(w.idx(nc))
@@ -71,8 +70,7 @@ static func rebuild_tree(w: SimWorld) -> void:
 		var c := Vector2i(i % w.width, i / w.width)
 		var best := -1
 		var best_t := -1.0
-		for d in SimWorld.DIRS:
-			var nc: Vector2i = c + d
+		for nc in w.neighbors(c):
 			if not w.is_network(nc):
 				continue
 			var j := w.idx(nc)
@@ -90,7 +88,7 @@ static func step(w: SimWorld, dt: float) -> void:
 	var hop := int(w.data.bal("transport.hop_interval_ticks"))
 	var moved_by := {}
 	if w.tick % hop == 0:
-		var per_thick := float(w.data.bal("transport.flow_per_thickness")) * dt * hop
+		var per_thick := w.stat("transport.flow_per_thickness") * dt * hop
 		var cell_cap := float(w.data.bal("transport.cell_capacity"))
 		var root := w.idx(w.core)
 		# Profondeur croissante : un parent se vide avant que ses enfants ne poussent,

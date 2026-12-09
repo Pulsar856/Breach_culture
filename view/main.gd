@@ -9,11 +9,12 @@ const NetworkSystem := preload("res://sim/systems/network.gd")
 const MutationsSystem := preload("res://sim/systems/mutations.gd")
 
 const LEVEL_H := 0.6
+const FLOOR_H := 3.0   # écart vertical entre étages (diorama en gradins)
 const WALL_H := 1.8
 const SPEEDS := [0, 1, 2, 4, 8]
 const FOG_COLOR := Color("#0b0f17")
 
-@export var room_id := "bench_room"
+@export var building_id := ""        # vide : balance.json > building
 @export var seed_value := 1
 
 var data: GameData
@@ -52,6 +53,8 @@ var _popup_cell := Vector2i(-1, -1)
 var _bot: SimBot                      # mode démo : -- --autoplay
 var _shot_path := ""                  # capture : -- --screenshot=out.png --shot-frames=N
 var _shot_frames := 0
+var _last_growth := Vector3.ZERO      # dernière case colonisée (caméra du mode démo)
+var _speed_override := 0.0            # -- --speed=32 (démo accélérée, captures vidéo)
 
 
 func _ready() -> void:
@@ -60,12 +63,15 @@ func _ready() -> void:
 		push_error("Données invalides :\n" + "\n".join(data.errors))
 		get_tree().quit(1)
 		return
-	world = SimWorld.create(data, room_id, seed_value)
+	if building_id == "":
+		building_id = str(data.bal("building"))
+	world = SimWorld.create(data, building_id, seed_value)
 	_build_environment()
 	_build_board()
 	_build_actors()
 	_build_hud()
 	_cam_target = _cell_pos(world.core)
+	_last_growth = _cam_target
 	_refresh_all()
 	var args := OS.get_cmdline_user_args()
 	if "--autoplay" in args:
@@ -74,6 +80,8 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--screenshot="):
 			_shot_path = a.trim_prefix("--screenshot=")
+		elif a.begins_with("--speed="):
+			_speed_override = float(a.trim_prefix("--speed="))
 		elif a.begins_with("--shot-frames="):
 			_shot_frames = int(a.trim_prefix("--shot-frames="))
 
@@ -82,9 +90,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_poll_pseudopod()
-	_acc += delta * SPEEDS[speed_idx]
+	_acc += delta * (_speed_override if _speed_override > 0.0 and speed_idx > 0 else SPEEDS[speed_idx])
 	var steps := 0
-	while _acc >= world.dt and steps < 64:
+	while _acc >= world.dt and steps < 256:
 		if _bot != null and _bot.tick():
 			pass
 		else:
@@ -105,6 +113,8 @@ func _process(delta: float) -> void:
 
 func _on_event(e: Dictionary) -> void:
 	match e.type:
+		"colonized":
+			_last_growth = _cell_pos(e.cell)
 		"revealed":
 			_refresh_fog()
 		"objective_done":
@@ -140,6 +150,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 				_cam_dist = minf(_cam_dist + 1.0, 30.0)
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		match ev.keycode:
+			KEY_E:
+				_report(world.apply_command({"type": "pseudopod", "dir": [0, 0]}))
 			KEY_SPACE:
 				speed_idx = 1 if speed_idx == 0 else 0
 			KEY_KP_ADD, KEY_PLUS, KEY_EQUAL:
@@ -204,25 +216,26 @@ func _pick(screen: Vector2) -> Vector2i:
 	var d := _camera.project_ray_normal(screen)
 	if absf(d.y) < 1e-4:
 		return Vector2i(-1, -1)
-	for lvl in range(3, -1, -1):
-		var t := (_top(lvl) - o.y) / d.y
-		if t <= 0.0:
-			continue
-		var p := o + d * t
-		var c := Vector2i(roundi(p.x), roundi(p.z))
-		if world.in_bounds(c) and world.level_at(c) == lvl and world.is_passable(c):
-			return c
+	for flr in range(3, -1, -1):
+		for lvl in range(3, -1, -1):
+			var t := (_top(lvl, flr) - o.y) / d.y
+			if t <= 0.0:
+				continue
+			var p := o + d * t
+			var c := Vector2i(roundi(p.x), roundi(p.z))
+			if world.in_bounds(c) and world.floor_at(c) == flr and world.level_at(c) == lvl and world.is_passable(c):
+				return c
 	return Vector2i(-1, -1)
 
 
 # --- Construction de la scène ----------------------------------------------------
 
-func _top(lvl: int) -> float:
-	return 0.1 + lvl * LEVEL_H
+func _top(lvl: int, flr: int = 0) -> float:
+	return 0.1 + lvl * LEVEL_H + flr * FLOOR_H
 
 
 func _cell_pos(c: Vector2i) -> Vector3:
-	return Vector3(c.x, _top(world.level_at(c)), c.y)
+	return Vector3(c.x, _top(world.level_at(c), world.floor_at(c)), c.y)
 
 
 func _mat(color: Color, emission: float = 0.0, alpha: float = 1.0) -> StandardMaterial3D:
@@ -297,20 +310,65 @@ func _build_board() -> void:
 	for y in world.height:
 		for x in world.width:
 			var c := Vector2i(x, y)
+			if data.terrains[world.terrain[world.idx(c)]].get("hidden", false):
+				continue
 			var mi := MeshInstance3D.new()
 			var box := BoxMesh.new()
-			var h := WALL_H if not world.is_passable(c) else _top(world.level_at(c))
+			var base := world.floor_at(c) * FLOOR_H
+			var h := WALL_H if not world.is_passable(c) else _top(world.level_at(c)) 
 			box.size = Vector3(0.98, h, 0.98)
 			mi.mesh = box
-			mi.position = Vector3(x, h * 0.5, y)
+			mi.position = Vector3(x, base + h * 0.5, y)
 			add_child(mi)
 			_tiles[world.idx(c)] = mi
-	for prop in data.rooms[room_id].get("props", []):
-		_add_prop(prop)
+	# Gaines : un conduit visible entre les deux bouches.
+	var done := {}
+	for i in world.links:
+		for other in world.links[i]:
+			var key := "%d-%d" % [mini(i, world.idx(other)), maxi(i, world.idx(other))]
+			if done.has(key):
+				continue
+			done[key] = true
+			_add_duct(Vector2i(i % world.width, i / world.width), other)
+	for r in world.rooms:
+		var rd: Dictionary = data.rooms[r.id]
+		if rd.has("light"):
+			var lamp := OmniLight3D.new()
+			lamp.light_color = Color(rd.light.color)
+			lamp.light_energy = float(rd.light.energy)
+			lamp.omni_range = float(rd.light.range)
+			lamp.light_volumetric_fog_energy = 1.5
+			lamp.position = Vector3(r.offset.x + r.size.x * 0.5, r.floor * FLOOR_H + 4.0, r.offset.y + r.size.y * 0.5)
+			add_child(lamp)
+		for prop in data.rooms[r.id].get("props", []):
+			_add_prop(prop, r)
 
 
-func _add_prop(prop: Dictionary) -> void:
-	var c := Vector2i(int(prop.cell[0]), int(prop.cell[1]))
+func _add_duct(a: Vector2i, b: Vector2i) -> void:
+	var pa := _cell_pos(a)
+	var pb := _cell_pos(b)
+	# Conduit en tôle au-dessus des murs : montée, deux tronçons horizontaux à angle droit, descente.
+	var h := maxf(pa.y, pb.y) + WALL_H
+	var pts := [pa, Vector3(pa.x, h, pa.z), Vector3(pa.x, h, pb.z), Vector3(pb.x, h, pb.z), pb]
+	var mat := _mat(Color("#5b6470"))
+	for k in pts.size() - 1:
+		var p0: Vector3 = pts[k]
+		var p1: Vector3 = pts[k + 1]
+		var length := p0.distance_to(p1)
+		if length < 0.01:
+			continue
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.45, 0.45, length + 0.45)
+		mi.mesh = bm
+		mi.material_override = mat
+		add_child(mi)
+		mi.position = (p0 + p1) * 0.5
+		mi.look_at(p1, Vector3.UP if absf((p1 - p0).normalized().y) < 0.99 else Vector3.RIGHT)
+
+
+func _add_prop(prop: Dictionary, room: Dictionary) -> void:
+	var c: Vector2i = room.offset + Vector2i(int(prop.cell[0]), int(prop.cell[1]))
 	var mi := MeshInstance3D.new()
 	match prop.kind:
 		"petri":
@@ -444,7 +502,8 @@ func _refresh_all() -> void:
 func _refresh_fog() -> void:
 	for i in _tiles.size():
 		var mi: MeshInstance3D = _tiles[i]
-		mi.material_override = _tile_mats[world.terrain[i]] if world.revealed[i] == 1 else _fog_mat
+		if mi != null:
+			mi.material_override = _tile_mats[world.terrain[i]] if world.revealed[i] == 1 else _fog_mat
 
 
 func _refresh_dynamic(delta: float) -> void:
@@ -572,8 +631,8 @@ func _update_cord(i: int, t: float) -> void:
 	var mat: StandardMaterial3D = root.get_meta("mat")
 	var flux := float(world.last_flux.get(i, 0.0))
 	mat.emission_energy_multiplier = 0.4 + 2.5 * clampf(flux, 0.0, 1.0) * (0.6 + 0.4 * sin(t * 6.0 - i * 0.7))
-	if p < 0:
-		seg.visible = false
+	if p < 0 or world.links.get(i, []).has(Vector2i(p % world.width, p / world.width)):
+		seg.visible = false  # racine, ou passage par une gaine (le conduit est déjà dessiné)
 		return
 	seg.visible = true
 	var pc := Vector2i(p % world.width, p / world.width)
@@ -590,8 +649,8 @@ func _update_cord(i: int, t: float) -> void:
 
 func _update_camera(delta: float) -> void:
 	var focus := _pseudopod.position
-	if _bot != null and not world.front.is_empty():
-		focus = _cell_pos(world.front[0].cell)
+	if _bot != null:
+		focus = _cell_pos(world.front[0].cell) if not world.front.is_empty() else _last_growth
 	_cam_target = _cam_target.lerp(focus, minf(1.0, delta * 3.0))
 	var offset := Vector3(0, 0.75, 0.66).normalized() * _cam_dist
 	_camera.position = _cam_target + offset
@@ -605,15 +664,17 @@ func _update_hud(delta: float) -> void:
 	for r in data.resources:
 		st.append("%s %.1f/%d" % [data.text(data.resources[r].name), world.stocks[r], int(data.bal("storage.cap").get(r, 0))])
 	lines.append("%s : %s" % [data.text("ui.stocks"), "  ·  ".join(st)])
-	var sp := data.text("ui.paused") if speed_idx == 0 else "×%d" % SPEEDS[speed_idx]
+	var sp := data.text("ui.paused") if speed_idx == 0 else "×%d" % (int(_speed_override) if _speed_override > 0.0 else SPEEDS[speed_idx])
 	lines.append("%s : %s   ·   t = %ds" % [data.text("ui.speed"), sp, int(world.tick * world.dt)])
 	_hud_status.text = "\n".join(lines)
 
 	var ol := PackedStringArray([data.text("ui.objectives")])
+	var hinted := false
 	for o in data.objectives:
 		var done := world.objectives_done.has(o.id)
 		ol.append(("[x] " if done else "[  ] ") + data.text("obj." + o.id))
-		if not done and not o.get("hints", []).is_empty():
+		if not done and not hinted and not o.get("hints", []).is_empty():
+			hinted = true
 			ol.append("     " + data.text(o.hints[0]))
 	_hud_objectives.text = "\n".join(ol)
 

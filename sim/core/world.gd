@@ -15,13 +15,17 @@ const ObjectivesSystem := preload("res://sim/systems/objectives.gd")
 const MutationsSystem := preload("res://sim/systems/mutations.gd")
 const TransportSystem := preload("res://sim/systems/transport.gd")
 
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 var data: GameData
 var rng: SimRng
 var seed_value: int
-var room_id: String
+var building_id: String
+var rooms: Array = []              # [{id, offset: Vector2i, floor, size: Vector2i}]
+var room_of: PackedInt32Array      # idx -> index de salle (-1 : vide)
+var links: Dictionary = {}         # idx -> [Vector2i] (gaines)
+var dist_map: PackedInt32Array     # distance de chemin au noyau (-1 : inatteignable)
 var tick: int = 0
 var dt: float
 
@@ -65,46 +69,121 @@ var _events: Array = []
 var command_log: Array = []        # [[tick, cmd], ...] pour le replay
 
 
-static func create(game_data: GameData, room: String, seed_in: int) -> SimWorld:
+static func create(game_data: GameData, building: String, seed_in: int) -> SimWorld:
 	assert(game_data.is_valid(), "données invalides : %s" % "\n".join(game_data.errors))
 	var w := SimWorld.new()
 	w.data = game_data
 	w.seed_value = seed_in
 	w.rng = SimRng.new(seed_in)
-	w.room_id = room
+	w.building_id = building
 	w.dt = 1.0 / float(game_data.bal("tick_rate"))
-	w._build_room(game_data.rooms[room])
+	w._build(game_data.buildings[building])
 	w.energy = float(game_data.bal("energy.start"))
 	for r in game_data.resources:
 		w.stocks[r] = 0.0
 	return w
 
 
-func _build_room(room: Dictionary) -> void:
-	var tiles: Array = room.tiles
-	var levels: Array = room.levels
-	height = tiles.size()
-	width = tiles[0].length()
+## Assemble les salles du bâtiment dans une grille unique (coordonnées globales = décalage
+## de la salle + coordonnées locales). Les cases hors salle sont du « vide » infranchissable.
+## Les gaines sont des liens explicites entre deux cases, en plus du 4-voisinage.
+func _build(b: Dictionary) -> void:
+	width = 0
+	height = 0
+	for entry in b.rooms:
+		var room: Dictionary = data.rooms[entry.room]
+		width = maxi(width, int(entry.offset[0]) + room.tiles[0].length())
+		height = maxi(height, int(entry.offset[1]) + room.tiles.size())
 	var n := width * height
 	terrain.resize(n)
+	terrain.fill("void")
 	level.resize(n)
+	level.fill(0)
+	room_of.resize(n)
+	room_of.fill(-1)
 	revealed.resize(n)
+	revealed.fill(0)
 	network.resize(n)
+	network.fill(0)
 	thickness.resize(n)
 	thickness.fill(0.0)
 	invested.resize(n)
 	invested.fill(0.0)
-	revealed.fill(0)
-	network.fill(0)
-	for y in height:
-		for x in width:
-			var i := y * width + x
-			terrain[i] = room.legend[tiles[y][x]]
-			level[i] = int(levels[y][x])
-	core = Vector2i(int(room.core[0]), int(room.core[1]))
+	rooms = []
+	for entry in b.rooms:
+		var room: Dictionary = data.rooms[entry.room]
+		var off := Vector2i(int(entry.offset[0]), int(entry.offset[1]))
+		rooms.append({"id": entry.room, "offset": off, "floor": int(entry.get("floor", 0)),
+			"size": Vector2i(room.tiles[0].length(), room.tiles.size())})
+		for y in room.tiles.size():
+			for x in room.tiles[0].length():
+				var i: int = (y + off.y) * width + (x + off.x)
+				terrain[i] = room.legend[room.tiles[y][x]]
+				level[i] = int(room.levels[y][x])
+				room_of[i] = rooms.size() - 1
+	links = {}
+	for l in b.get("links", []):
+		var ca := room_cell(l.a.room, l.a.cell)
+		var cb := room_cell(l.b.room, l.b.cell)
+		links[idx(ca)] = links.get(idx(ca), []) + [cb]
+		links[idx(cb)] = links.get(idx(cb), []) + [ca]
+	var core_room: Dictionary = data.rooms[b.core_room]
+	core = room_cell(b.core_room, core_room.core)
+	_compute_distances()
 	pseudopod = core
 	colonize(core)
 	reveal(core, int(data.bal("network.initial_reveal_radius")))
+
+
+## Case globale d'une case locale de salle.
+func room_cell(room_id: String, local: Array) -> Vector2i:
+	for r in rooms:
+		if r.id == room_id:
+			return r.offset + Vector2i(int(local[0]), int(local[1]))
+	push_error("salle inconnue : " + room_id)
+	return Vector2i(-1, -1)
+
+
+func room_id_at(c: Vector2i) -> String:
+	var r := room_of[idx(c)]
+	return rooms[r].id if r >= 0 else ""
+
+
+func floor_at(c: Vector2i) -> int:
+	var r := room_of[idx(c)]
+	return rooms[r].floor if r >= 0 else 0
+
+
+## Voisins : 4-voisinage + gaines. Ordre déterministe (DIRS puis liens).
+func neighbors(c: Vector2i) -> Array:
+	var out := []
+	for d in DIRS:
+		out.append(c + d)
+	if in_bounds(c):
+		for l in links.get(idx(c), []):
+			out.append(l)
+	return out
+
+
+func is_link(a: Vector2i, b: Vector2i) -> bool:
+	return in_bounds(a) and b in links.get(idx(a), [])
+
+
+## Distance de chemin au noyau (BFS sur les cases franchissables, gaines comprises) :
+## base du coût de transport, indépendante des murs entre salles.
+func _compute_distances() -> void:
+	dist_map.resize(width * height)
+	dist_map.fill(-1)
+	dist_map[idx(core)] = 0
+	var q := [core]
+	var head := 0
+	while head < q.size():
+		var c: Vector2i = q[head]
+		head += 1
+		for nb in neighbors(c):
+			if is_passable(nb) and dist_map[idx(nb)] < 0:
+				dist_map[idx(nb)] = dist_map[idx(c)] + 1
+				q.append(nb)
 
 
 # --- Boucle --------------------------------------------------------------------
@@ -210,14 +289,21 @@ func colonize(c: Vector2i) -> void:
 	tree_dirty = true
 
 
+## Révèle un losange autour de `center`, limité à sa salle ; une bouche de gaine
+## révèle aussi les abords de l'autre extrémité.
 func reveal(center: Vector2i, radius: int) -> void:
 	var newly := 0
+	var room := room_of[idx(center)]
 	for y in range(center.y - radius, center.y + radius + 1):
 		for x in range(center.x - radius, center.x + radius + 1):
 			var c := Vector2i(x, y)
-			if in_bounds(c) and absi(x - center.x) + absi(y - center.y) <= radius and revealed[idx(c)] == 0:
+			if in_bounds(c) and room_of[idx(c)] == room and absi(x - center.x) + absi(y - center.y) <= radius and revealed[idx(c)] == 0:
 				revealed[idx(c)] = 1
 				newly += 1
+	for other in links.get(idx(center), []):
+		if revealed[idx(other)] == 0:
+			revealed[idx(other)] = 1
+			newly += 1
 	if newly > 0:
 		emit("revealed", {"center": center, "radius": radius})
 
@@ -228,7 +314,7 @@ func stat(path: String) -> float:
 
 
 func energy_cap() -> float:
-	var cap := float(data.bal("energy.cap"))
+	var cap := stat("energy.cap")
 	for u in units.values():
 		if u.state == "active":
 			for t in data.strains[u.strain].get("traits", []):
@@ -284,7 +370,7 @@ func to_dict() -> Dictionary:
 	return {
 		"v": SAVE_VERSION,
 		"seed": seed_value,
-		"room": room_id,
+		"building": building_id,
 		"tick": tick,
 		"rng": rng.state,
 		"energy": fenc(energy),
@@ -345,7 +431,7 @@ static func fdec(v: Variant) -> float:
 
 static func from_dict(game_data: GameData, d: Dictionary) -> SimWorld:
 	assert(int(d.v) == SAVE_VERSION, "migration de sauvegarde non implémentée")
-	var w := SimWorld.create(game_data, str(d.room), int(d.seed))
+	var w := SimWorld.create(game_data, str(d.building), int(d.seed))
 	w.drain_events()
 	w.tick = int(d.tick)
 	w.rng.state = int(d.rng)
