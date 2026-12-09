@@ -7,7 +7,7 @@ extends Node3D
 
 const SPRITES := "res://assets/pixel/sprites/"
 const MANIFEST := "res://assets/pixel/manifest.json"
-const NIGHT_TINT := Color(0.86, 0.82, 1.0)
+const NIGHT_TINT := Color(1.0, 0.97, 1.0)
 
 var _manifest: Dictionary = {}
 var _mats: Dictionary = {}

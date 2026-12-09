@@ -28,7 +28,7 @@ const TERRAIN_LOOK := {
 	"wall": [6, 0.0, "#3a4352", "wall", "wall", 1], "duct": [7, 0.0, "", "hazard", "", 1],
 }
 const REVEAL_FADE_S := 0.5
-const CORD_TINT := Color("#ffbf47")   # jaune « plasmode » des cordons
+const CORD_TINT := Color("#ff6fae")   # rose magenta des cordons (palette de la maquette)
 
 const LEVEL_H := 0.9    # relief exagéré : une paillasse se lit en vue plongeante
 const PPU := 16.0       # pixels (bas-résolution) par unité de monde = par case
@@ -162,7 +162,30 @@ func _process(delta: float) -> void:
 		if _shot_frames <= 0:
 			get_viewport().get_texture().get_image().save_png(_shot_path)
 			_print_perf()
+			if OS.get_cmdline_user_args().has("--pick-check"):
+				_pick_check()
 			get_tree().quit()
+
+
+## Diagnostic : la case projetée à l'écran (centre du dessus) doit être retrouvée par _pick.
+func _pick_check() -> void:
+	var ok := 0
+	var n := 0
+	for x in range(0, 24):
+		for y in range(0, 14):
+			var c := Vector2i(x, y)
+			if not (world.in_bounds(c) and world.is_passable(c)):
+				continue
+			var sp := _camera.unproject_position(_cell_pos(c)) * float(ZOOMS[_zoom_idx])
+			if sp.x < 0 or sp.y < 0 or sp.x > get_viewport().get_visible_rect().size.x or sp.y > get_viewport().get_visible_rect().size.y:
+				continue
+			n += 1
+			var got := _pick(sp)
+			if got == c:
+				ok += 1
+			else:
+				print("  miss %s -> %s (niv %d/%d)" % [c, got, world.level_at(c), world.level_at(got) if got.x >= 0 else -1])
+	print("PICK %d/%d" % [ok, n])
 
 
 func _sample_perf() -> void:
@@ -337,7 +360,7 @@ func _build_environment() -> void:
 	# Pixel art : les textures sont déjà à leurs couleurs de palette. Mappage linéaire et ambiance
 	# violette assez forte pour qu'elles restent lisibles ; les lumières ajoutent les accents.
 	env.ambient_light_color = Color("#8c7ad8")
-	env.ambient_light_energy = 0.95
+	env.ambient_light_energy = 0.6
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
@@ -346,7 +369,7 @@ func _build_environment() -> void:
 	env.glow_hdr_threshold = 1.0
 	if not _compat:
 		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = 0.05
+		env.volumetric_fog_density = 0.018
 		env.volumetric_fog_albedo = Color("#a9c4dc")
 		env.volumetric_fog_anisotropy = 0.55
 		env.volumetric_fog_length = 48.0
@@ -648,7 +671,7 @@ func _org_instance(mesh: Mesh, mat: ShaderMaterial) -> MeshInstance3D:
 
 
 func _build_actors() -> void:
-	_cord_mat = _org_material({"glow": 0.55, "tint": CORD_TINT, "tint_amount": 0.4, "use_custom": true})
+	_cord_mat = _org_material({"glow": 0.55, "tint": CORD_TINT, "tint_amount": 0.85, "use_custom": true})
 	_front_mat = _org_material({"glow": 0.6, "tint": Color("#fff3d6"), "tint_amount": 0.5, "opacity": 0.75})
 	for st in data.strains:
 		_strain_mats[st] = _org_material({"glow": 0.35, "tint": Color(data.strains[st].visual.color),
@@ -1014,7 +1037,7 @@ func _update_camera(delta: float) -> void:
 	var local := basis.inverse() * _cam_target
 	local.x = roundf(local.x * PPU) / PPU
 	local.y = roundf(local.y * PPU) / PPU
-	_camera.transform = Transform3D(basis, basis * local + basis.z * 60.0)
+	_camera.transform = Transform3D(basis, basis * local + basis.z * 24.0)
 
 
 func _update_hud(delta: float) -> void:

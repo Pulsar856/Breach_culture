@@ -6,8 +6,8 @@ shader_type canvas_item;
 
 uniform sampler2D palette_tex : filter_nearest;   // N×1, couleurs sRGB
 uniform int palette_size = 32;
-uniform float dither_amount = 0.045;               // amplitude du tramage (0 = aplats francs)
-uniform float vignette = 0.45;
+uniform float dither_amount = 0.03;               // amplitude du tramage (0 = aplats francs)
+uniform float vignette = 0.4;
 uniform vec2 low_res = vec2(400.0, 225.0);         // taille du rendu bas-résolution
 uniform float mix_original = 0.0;                  // 1 = sans palette (diagnostic)
 

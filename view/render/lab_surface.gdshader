@@ -13,7 +13,8 @@ uniform int pattern = 8;
 uniform vec4 base_color : source_color = vec4(0.5, 0.5, 0.5, 1.0);
 uniform float texel_density = 16.0;
 uniform float glow = 0.0;          // auto-éclairement léger : les substrats restent lisibles de nuit
-uniform vec4 fog_color : source_color = vec4(0.16, 0.13, 0.30, 1.0);
+uniform vec4 fog_color : source_color = vec4(0.20, 0.19, 0.38, 1.0);
+uniform float self_lit = 0.28;   // auto-éclairement des textures pixel art : couleurs de palette lisibles de nuit
 
 uniform bool use_custom = true;
 // Textures pixel art (assets/pixel/tiles, 16 px par case). Si présentes, elles remplacent le
@@ -86,7 +87,7 @@ void fragment() {
 		rough = pattern == 3 || pattern == 5 ? 0.1 : 0.6;
 		spec = pattern == 3 || pattern == 5 ? 0.8 : 0.4;
 		metal = pattern == 2 ? 0.4 : 0.0;
-		emit = glow;
+		emit = glow + self_lit;
 		if (top && (pattern == 1 || pattern == 2)) {
 			if (edge < 1.0) { col = edge_color.rgb; emit = max(emit, 0.4); }   // chant lumineux : lecture des niveaux
 			else if (edge < 2.0) col *= 0.6;
@@ -176,9 +177,11 @@ void fragment() {
 	// Brouillard de guerre : une case inconnue ne trahit ni son motif ni son éclat.
 	float r = clamp(cell_state.x, 0.0, 1.0);
 	vec3 fogc = fog_color.rgb * (0.9 + 0.2 * h21(floor(tx / 2.0)));
+	// Trame de dalles générique (identique pour tous les substrats) : l'espace se lit sans rien révéler.
+	if (top && min(min(cuv.x, 1.0 - cuv.x), min(cuv.y, 1.0 - cuv.y)) * texel_density < 1.0) fogc *= 0.72;
 	ALBEDO = mix(fogc, col, r);
 	ROUGHNESS = mix(1.0, rough, r);
 	METALLIC = metal * r;
 	SPECULAR = mix(0.1, spec, r);
-	EMISSION = col * emit * r + fogc * 0.35 * (1.0 - r);   // l'inconnu reste une pénombre lisible
+	EMISSION = col * emit * r + fogc * 0.5 * (1.0 - r);   // l'inconnu reste une pénombre lisible
 }
