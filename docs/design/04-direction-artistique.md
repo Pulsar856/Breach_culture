@@ -74,3 +74,19 @@ Garder l'idée forte du MVP : **musique générative** où chaque forme a une no
 
 ## 7. Premier livrable visuel proposé
 Une **seule salle** (paillasse + étagère + incubateur, ~12×8 cases), un cycle d'éclairage, l'organisme sur 3 formes. Objectif : valider la lisibilité du HD-2D sur une grille de jeu avant toute production de contenu.
+
+## 8. Look dev v1 — salle de départ (état au 2026-12-09)
+
+Passe de validation du style, pas de production d'assets. Tout est procédural (`view/render/`), la simulation n'est pas touchée.
+
+| Point | Choix retenu | Reste à faire |
+|---|---|---|
+| Surfaces | Un shader unique `lab_surface.gdshader`, un motif par terrain (dalles, résine mouchetée, tôle perforée, gel, papier réglé, gouttes), texels nets à 16 px/case, chants soulignés là où le voisin change de terrain ou de niveau | Textures Aseprite si le procédural plafonne |
+| Brouillard de guerre | Case inconnue = teinte sombre uniforme, sans motif ni éclat (pas de fuite d'information) ; apparition en fondu 0,5 s | — |
+| Lumière | Nuit : ambiance bleue faible + lune ; 3 néons (SpotLight, 2 avec ombres, 1 qui grésille), veilleuse de sortie verte, incubateur ambre, écran d'analyseur bleu, voyants qui clignotent ; brouillard volumétrique | Cycle d'éclairage (extinction, minuterie) |
+| Organisme | `organism.gdshader` : membrane en alpha prémultiplié (lueur propre + fond partiellement visible), bord clair (fresnel), veinures, péristaltisme le long des cordons proportionnel au flux transporté ; noyau qui respire avec nucléole ; pseudopode bioluminescent vert | Métaballes / SDF (§3.2), pseudopodes à la Carrion (§3.6) |
+| Lisibilité | Substrats légèrement auto-éclairés ; case visée = cadre cyan net en texels ; flou de profondeur réglé sur la distance caméra (plan de jeu net) | Tester en jeu réel (Renaud) |
+| Post | Vignettage, grain, aberration chromatique limitée aux coins (calque sous le HUD) | LUT par salle |
+| Web (Compatibility) | Pas de volumétrie / SSAO / DOF : cônes de lumière additifs à la place ; aucun `instance uniform` (plafond ≈ 256 objets en GLES3) → cases et cordons en `MultiMesh`, état passé par `INSTANCE_CUSTOM` | Rendu plus clair que Forward+, à étalonner |
+
+Le pixel art « vrai » (rendu basse résolution dans un `SubViewport` puis agrandi, §2) n'est pas encore tranché : les texels nets des surfaces donnent déjà l'effet, sans dégrader le flou de profondeur ni le picking.

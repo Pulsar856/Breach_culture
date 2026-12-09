@@ -1,18 +1,34 @@
 extends Node3D
 ## Vue de la tranche verticale : observe la simulation, ne la modifie que par commandes.
 ##
-## Rendu volontairement « blockout » (boîtes + lumières) : il valide la lisibilité de la
-## grille, des niveaux et du pseudopode avant la production des assets HD-2D (cf. 04-DA).
+## Look dev HD-2D (cf. 04-DA) : géométrie blockout, mais matériaux, lumières et organisme
+## procéduraux (view/render/). Rien n'est importé ; aucune règle n'est lue ailleurs que dans sim/.
 
 const DifferentiationSystem := preload("res://sim/systems/differentiation.gd")
 const NetworkSystem := preload("res://sim/systems/network.gd")
 const MutationsSystem := preload("res://sim/systems/mutations.gd")
+const SURFACE_SHADER := preload("res://view/render/lab_surface.gdshader")
+const ORGANISM_SHADER := preload("res://view/render/organism.gdshader")
+const HOVER_SHADER := preload("res://view/render/hover_ring.gdshader")
+const POST_SHADER := preload("res://view/render/post.gdshader")
+const LabDressing := preload("res://view/render/lab_dressing.gd")
+## Terrain -> [motif du shader de surface, auto-éclairement, couleur forcée ou ""].
+## Les substrats luisent faiblement : ils restent lisibles dans la pénombre.
+const TERRAIN_LOOK := {
+	"floor": [0, 0.0, "#4a5260"], "cold_floor": [0, 0.0, ""],
+	"bench": [1, 0.0, "#76808c"], "shelf": [2, 0.0, ""], "cold_shelf": [2, 0.0, ""],
+	"agar": [3, 0.22, ""], "cold_agar": [3, 0.18, ""],
+	"paper": [4, 0.10, ""], "starch": [4, 0.10, ""],
+	"condensation": [5, 0.25, ""], "frost": [5, 0.2, ""],
+	"wall": [6, 0.0, "#3a4352"], "duct": [7, 0.0, ""],
+}
+const REVEAL_FADE_S := 0.5
+const CORD_TINT := Color("#ffbf47")   # jaune « plasmode » des cordons
 
 const LEVEL_H := 0.6
 const FLOOR_H := 3.0   # écart vertical entre étages (diorama en gradins)
 const WALL_H := 1.8
 const SPEEDS := [0, 1, 2, 4, 8]
-const FOG_COLOR := Color("#0b0f17")
 
 @export var building_id := ""        # vide : balance.json > building
 @export var seed_value := 1
@@ -22,23 +38,29 @@ var world: SimWorld
 var speed_idx := 1
 var _acc := 0.0
 
-var _tile_mats: Dictionary = {}       # terrain -> material
-var _fog_mat: StandardMaterial3D
-var _tiles: Array = []                # idx -> MeshInstance3D
-var _net_nodes: Dictionary = {}       # idx -> MeshInstance3D
+var _tile_mats: Dictionary = {}       # terrain -> ShaderMaterial (motif procédural)
+var _tile_slot: Dictionary = {}       # idx -> [MultiMesh, n° d'instance] (une MultiMesh par terrain × hauteur)
+var _reveal: PackedFloat32Array       # idx -> fondu d'apparition 0..1
+var _revealing: Dictionary = {}       # idx -> true tant que le fondu court
+var _edges: PackedInt32Array          # idx -> bords soulignés (masque 4 bits)
+var _cord_mat: ShaderMaterial         # membrane des cordons (flux/phase par instance)
+var _front_mat: ShaderMaterial
+var _strain_mats: Dictionary = {}     # forme -> membrane teintée
+var _blob_mesh: SphereMesh
+var _seg_mesh: CylinderMesh
+var _cam_attrs: CameraAttributesPractical
+var _compat := false
+var _net_mm: Array = []               # [MultiMesh des nœuds, MultiMesh des segments] du réseau
 var _front_nodes: Dictionary = {}     # idx -> MeshInstance3D
 var _unit_nodes: Dictionary = {}      # idx -> MeshInstance3D
-var _net_mat: StandardMaterial3D
 var _buf_nodes: Dictionary = {}       # idx -> perle de ressource en transit
 var _res_mats: Dictionary = {}
-var _front_mat: StandardMaterial3D
-var _strain_mats: Dictionary = {}
 
 var _camera: Camera3D
 var _cam_target := Vector3.ZERO
 var _cam_dist := 20.0
 var _pseudopod: MeshInstance3D
-var _core_node: MeshInstance3D
+var _core_node: Node3D
 var _hover_node: MeshInstance3D
 var _hover_cell := Vector2i(-1, -1)
 
@@ -55,6 +77,8 @@ var _shot_path := ""                  # capture : -- --screenshot=out.png --shot
 var _shot_frames := 0
 var _last_growth := Vector3.ZERO      # dernière case colonisée (caméra du mode démo)
 var _speed_override := 0.0            # -- --speed=32 (démo accélérée, captures vidéo)
+var _cam_focus_override := Vector3.INF  # -- --cam-focus=x,z (cadrage fixe des captures)
+var _perf := {}                       # -- --perf : moyennes de rendu imprimées à la sortie
 
 
 func _ready() -> void:
@@ -84,6 +108,18 @@ func _ready() -> void:
 			_speed_override = float(a.trim_prefix("--speed="))
 		elif a.begins_with("--shot-frames="):
 			_shot_frames = int(a.trim_prefix("--shot-frames="))
+		elif a == "--perf":
+			_perf = {"n": 0, "wall": 0.0, "cpu": 0.0, "gpu": 0.0, "draws": 0.0, "objs": 0.0, "prims": 0.0, "last": 0}
+			RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+		elif a.begins_with("--hover="):   # captures : simule le survol d'une case
+			var hv := a.trim_prefix("--hover=").split_floats(",")
+			_hover_cell = Vector2i(int(hv[0]), int(hv[1]))
+		elif a.begins_with("--cam-dist="):
+			_cam_dist = float(a.trim_prefix("--cam-dist="))
+		elif a.begins_with("--cam-focus="):
+			var xz := a.trim_prefix("--cam-focus=").split_floats(",")
+			_cam_focus_override = Vector3(xz[0], 0.7, xz[1])
+			_cam_target = _cam_focus_override
 
 
 # --- Boucle ----------------------------------------------------------------------
@@ -104,11 +140,36 @@ func _process(delta: float) -> void:
 	_refresh_dynamic(delta)
 	_update_camera(delta)
 	_update_hud(delta)
+	if not _perf.is_empty():
+		_sample_perf()
 	if _shot_path != "":
 		_shot_frames -= 1
 		if _shot_frames <= 0:
 			get_viewport().get_texture().get_image().save_png(_shot_path)
+			_print_perf()
 			get_tree().quit()
+
+
+func _sample_perf() -> void:
+	var now := Time.get_ticks_usec()
+	var vp := get_viewport().get_viewport_rid()
+	if _perf.last > 0 and Engine.get_process_frames() > 30:   # après chauffe (shaders compilés)
+		_perf.n += 1
+		_perf.wall += (now - _perf.last) / 1000.0
+		_perf.cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp)
+		_perf.gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+		_perf.draws += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+		_perf.objs += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
+		_perf.prims += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+	_perf.last = now
+
+
+func _print_perf() -> void:
+	if _perf.is_empty() or _perf.n == 0:
+		return
+	var n := float(_perf.n)
+	print("PERF frames=%d wall_ms=%.1f render_cpu_ms=%.2f render_gpu_ms=%.2f draws=%.0f objects=%.0f prims=%.0f" % [
+		_perf.n, _perf.wall / n, _perf.cpu / n, _perf.gpu / n, _perf.draws / n, _perf.objs / n, _perf.prims / n])
 
 
 func _on_event(e: Dictionary) -> void:
@@ -252,75 +313,113 @@ func _mat(color: Color, emission: float = 0.0, alpha: float = 1.0) -> StandardMa
 
 
 func _build_environment() -> void:
+	_compat = RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#141a26")
+	env.background_color = Color("#06080d")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#6aa8ff")
-	env.ambient_light_energy = 0.25
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ambient_light_color = Color("#3d5a86")
+	env.ambient_light_energy = 0.6
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.3
 	env.glow_enabled = true
-	env.glow_intensity = 0.9
-	env.glow_bloom = 0.1
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.02
-	env.volumetric_fog_albedo = Color("#bfe9ff")
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
-		# Rendu dégradé (web / GPU modestes) : pas de brouillard volumétrique ni de DOF ;
-		# le glow y surexpose la scène.
-		env.glow_enabled = false
-		env.volumetric_fog_enabled = false
-		env.ambient_light_energy = 0.15
+	env.glow_intensity = 0.7
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.0
+	if not _compat:
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.05
+		env.volumetric_fog_albedo = Color("#a9c4dc")
+		env.volumetric_fog_anisotropy = 0.55
+		env.volumetric_fog_length = 48.0
+		env.ssao_enabled = true             # ancre les paillasses et les cordons au sol
+		env.ssao_radius = 0.9
+		env.ssao_intensity = 1.6
+	else:
+		# Rendu dégradé (web / GPU modestes) : ni brouillard volumétrique, ni SSAO, ni DOF ;
+		# les cônes de lumière additifs (lab_dressing) prennent le relais.
+		env.glow_intensity = 0.4
+		env.ambient_light_energy = 0.35
+		env.tonemap_exposure = 0.85
 	var we := WorldEnvironment.new()
 	we.environment = env
-	var attrs := CameraAttributesPractical.new()
-	attrs.dof_blur_far_enabled = true
-	attrs.dof_blur_far_distance = 22.0
-	attrs.dof_blur_far_transition = 8.0
-	we.camera_attributes = attrs
+	# Effet maquette : flou d'avant-plan et d'arrière-plan, plan de jeu net (réglé par la caméra).
+	_cam_attrs = CameraAttributesPractical.new()
+	_cam_attrs.dof_blur_far_enabled = not _compat
+	_cam_attrs.dof_blur_near_enabled = not _compat
+	_cam_attrs.dof_blur_amount = 0.06
+	we.camera_attributes = _cam_attrs
 	add_child(we)
 
+	# Clair de lune bleuté par les fenêtres : seule lumière d'ensemble, faible.
 	var moon := DirectionalLight3D.new()
-	moon.light_color = Color("#bfe9ff")
-	moon.light_energy = 0.25
+	moon.light_color = Color("#7f9fd6")
+	moon.light_energy = 0.3
 	moon.shadow_enabled = true
 	moon.rotation_degrees = Vector3(-55, -30, 0)
 	add_child(moon)
-
-	# Néons froids au-dessus des paillasses : lumières motivées, peu nombreuses.
-	for p in [Vector3(5.5, 4.0, 3.5), Vector3(13.5, 4.0, 8.5), Vector3(16.0, 4.5, 3.0)]:
-		var neon := OmniLight3D.new()
-		neon.position = p
-		neon.light_color = Color("#bfe9ff")
-		neon.light_energy = 0.7
-		neon.omni_range = 7.0
-		neon.light_volumetric_fog_energy = 1.5
-		add_child(neon)
 
 	_camera = Camera3D.new()
 	_camera.fov = 30.0
 	add_child(_camera)
 
+	# Post-traitement 2D sous le HUD (le HUD reste net et sans grain).
+	var post_layer := CanvasLayer.new()
+	post_layer.layer = 0
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pm := ShaderMaterial.new()
+	pm.shader = POST_SHADER
+	rect.material = pm
+	post_layer.add_child(rect)
+	add_child(post_layer)
+
 
 func _build_board() -> void:
 	for id in data.terrains:
-		_tile_mats[id] = _mat(Color(data.terrains[id].color))
-	_fog_mat = _mat(FOG_COLOR)
-	_tiles.resize(world.width * world.height)
+		var look: Array = TERRAIN_LOOK.get(id, [8, 0.0, ""])
+		var sm := ShaderMaterial.new()
+		sm.shader = SURFACE_SHADER
+		sm.set_shader_parameter("pattern", look[0])
+		sm.set_shader_parameter("glow", look[1])
+		sm.set_shader_parameter("base_color", Color(look[2]) if look[2] != "" else Color(data.terrains[id].color))
+		_tile_mats[id] = sm
+	_reveal.resize(world.width * world.height)
+	_edges.resize(world.width * world.height)
+	# Regroupement par (terrain, hauteur) : une MultiMesh, donc un appel de rendu, par groupe.
+	var groups := {}
 	for y in world.height:
 		for x in world.width:
 			var c := Vector2i(x, y)
-			if data.terrains[world.terrain[world.idx(c)]].get("hidden", false):
+			var i := world.idx(c)
+			if data.terrains[world.terrain[i]].get("hidden", false):
 				continue
-			var mi := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			var base := world.floor_at(c) * FLOOR_H
-			var h := WALL_H if not world.is_passable(c) else _top(world.level_at(c)) 
-			box.size = Vector3(0.98, h, 0.98)
-			mi.mesh = box
-			mi.position = Vector3(x, base + h * 0.5, y)
-			add_child(mi)
-			_tiles[world.idx(c)] = mi
+			var h := WALL_H if not world.is_passable(c) else _top(world.level_at(c))
+			var key := "%s|%.2f|%d" % [world.terrain[i], h, world.floor_at(c)]
+			if not groups.has(key):
+				groups[key] = {"terrain": world.terrain[i], "h": h, "base": world.floor_at(c) * FLOOR_H, "cells": []}
+			groups[key].cells.append(i)
+			_reveal[i] = float(world.revealed[i])
+			_edges[i] = _edge_mask(c)
+	for key in groups:
+		var g: Dictionary = groups[key]
+		var box := BoxMesh.new()
+		box.size = Vector3(1.0, g.h, 1.0)   # jointif : les joints sont dessinés par le shader
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = box
+		mm.instance_count = g.cells.size()
+		for k in g.cells.size():
+			var i: int = g.cells[k]
+			mm.set_instance_transform(k, Transform3D(Basis(), Vector3(i % world.width, g.base + g.h * 0.5, i / world.width)))
+			mm.set_instance_custom_data(k, Color(_reveal[i], _edges[i], 0.0, 0.0))
+			_tile_slot[i] = [mm, k]
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = _tile_mats[g.terrain]
+		add_child(mmi)
 	# Gaines : un conduit visible entre les deux bouches.
 	var done := {}
 	for i in world.links:
@@ -342,6 +441,22 @@ func _build_board() -> void:
 			add_child(lamp)
 		for prop in data.rooms[r.id].get("props", []):
 			_add_prop(prop, r)
+		if r.id == data.buildings[building_id].core_room:
+			var dressing := LabDressing.new()
+			add_child(dressing)
+			dressing.build(r.offset, r.floor * FLOOR_H, _compat)
+
+
+## Bords à souligner : voisin de terrain ou de niveau différent (chant des paillasses).
+func _edge_mask(c: Vector2i) -> int:
+	var m := 0
+	var dirs := [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
+	for k in 4:
+		var n: Vector2i = c + dirs[k]
+		if not world.in_bounds(n) or world.terrain[world.idx(n)] != world.terrain[world.idx(c)] \
+				or world.level_at(n) != world.level_at(c):
+			m |= 1 << k
+	return m
 
 
 func _add_duct(a: Vector2i, b: Vector2i) -> void:
@@ -350,7 +465,7 @@ func _add_duct(a: Vector2i, b: Vector2i) -> void:
 	# Conduit en tôle au-dessus des murs : montée, deux tronçons horizontaux à angle droit, descente.
 	var h := maxf(pa.y, pb.y) + WALL_H
 	var pts := [pa, Vector3(pa.x, h, pa.z), Vector3(pa.x, h, pb.z), Vector3(pb.x, h, pb.z), pb]
-	var mat := _mat(Color("#5b6470"))
+	var mat: Material = _prop_metal()
 	for k in pts.size() - 1:
 		var p0: Vector3 = pts[k]
 		var p1: Vector3 = pts[k + 1]
@@ -369,54 +484,162 @@ func _add_duct(a: Vector2i, b: Vector2i) -> void:
 
 func _add_prop(prop: Dictionary, room: Dictionary) -> void:
 	var c: Vector2i = room.offset + Vector2i(int(prop.cell[0]), int(prop.cell[1]))
-	var mi := MeshInstance3D.new()
+	var root := Node3D.new()
+	root.position = _cell_pos(c)
 	match prop.kind:
 		"petri":
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.9
-			cyl.bottom_radius = 0.9
-			cyl.height = 0.08
-			mi.mesh = cyl
-			mi.material_override = _mat(Color("#fff3d6"), 0.0, 0.25)
-			mi.position = _cell_pos(c) + Vector3(0.5, 0.04, 0.5)
-		_:
+			# Boîte de Petri : fond de verre presque invisible, bord lumineux (lecture de l'arène).
+			root.position += Vector3(0.5, 0.0, 0.5)
+			var glass := StandardMaterial3D.new()
+			glass.albedo_color = Color(0.85, 0.95, 1.0, 0.10)
+			glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			glass.roughness = 0.05
+			glass.metallic_specular = 1.0
+			var rim := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 0.9
+			tm.outer_radius = 0.96
+			rim.mesh = tm
+			rim.scale = Vector3(1, 1.6, 1)
+			rim.position.y = 0.05
+			var rim_mat := glass.duplicate() as StandardMaterial3D
+			rim_mat.albedo_color = Color(0.85, 0.95, 1.0, 0.45)
+			rim_mat.emission_enabled = true
+			rim_mat.emission = Color("#bfe9ff")
+			rim_mat.emission_energy_multiplier = 0.35
+			rim.material_override = rim_mat
+			root.add_child(rim)
+		"notebook":
+			# Cahier de manip fermé, couverture bleu nuit, tranche claire (récit environnemental).
+			var cover := MeshInstance3D.new()
 			var b := BoxMesh.new()
-			b.size = Vector3(0.7, 0.05, 0.5)
-			mi.mesh = b
+			b.size = Vector3(0.62, 0.05, 0.46)
+			cover.mesh = b
+			cover.material_override = _mat(Color("#24365c"))
+			cover.position.y = 0.03
+			cover.rotation_degrees.y = 12.0
+			var label := MeshInstance3D.new()
+			var lb := BoxMesh.new()
+			lb.size = Vector3(0.3, 0.01, 0.12)
+			label.mesh = lb
+			label.material_override = _mat(Color("#efe6d2"))
+			label.position = Vector3(0.05, 0.03, -0.08)
+			cover.add_child(label)
+			root.add_child(cover)
+		"vent":
+			# Bouche de ventilation : grille de lames en tôle, au ras du sol.
+			for k in 5:
+				var slat := MeshInstance3D.new()
+				var sb := BoxMesh.new()
+				sb.size = Vector3(0.8, 0.04, 0.08)
+				slat.mesh = sb
+				slat.material_override = _prop_metal()
+				slat.position = Vector3(0, 0.03, -0.32 + k * 0.16)
+				slat.rotation_degrees.x = 25.0
+				root.add_child(slat)
+		_:
+			var mi := MeshInstance3D.new()
+			var bx := BoxMesh.new()
+			bx.size = Vector3(0.7, 0.05, 0.5)
+			mi.mesh = bx
 			mi.material_override = _mat(Color("#efe6d2"))
-			mi.position = _cell_pos(c) + Vector3(0, 0.03, 0)
-			mi.rotation_degrees.y = 12.0
-	add_child(mi)
+			mi.position.y = 0.03
+			root.add_child(mi)
+	add_child(root)
+
+
+## Tôle (gaine, grille) : motif « tôle » du shader de surface, hors MultiMesh.
+func _prop_metal() -> ShaderMaterial:
+	if not _tile_mats.has("_prop_metal"):
+		var m := ShaderMaterial.new()
+		m.shader = SURFACE_SHADER
+		m.set_shader_parameter("pattern", 7)
+		m.set_shader_parameter("base_color", Color("#5b6470"))
+		m.set_shader_parameter("use_custom", false)
+		_tile_mats["_prop_metal"] = m
+	return _tile_mats["_prop_metal"]
+
+
+func _org_material(params: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = ORGANISM_SHADER
+	for k in params:
+		m.set_shader_parameter(k, params[k])
+	return m
+
+
+func _org_instance(mesh: Mesh, mat: ShaderMaterial) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # membrane translucide
+	return mi
 
 
 func _build_actors() -> void:
-	_net_mat = _mat(Color("#ffb35a"), 0.8)
-	_front_mat = _mat(Color("#fff3d6"), 0.6, 0.45)
-	for s in data.strains:
-		_strain_mats[s] = _mat(Color(data.strains[s].visual.color), 1.5)
+	_cord_mat = _org_material({"glow": 0.55, "tint": CORD_TINT, "tint_amount": 0.4, "use_custom": true})
+	_front_mat = _org_material({"glow": 0.6, "tint": Color("#fff3d6"), "tint_amount": 0.5, "opacity": 0.75})
+	for st in data.strains:
+		_strain_mats[st] = _org_material({"glow": 0.35, "tint": Color(data.strains[st].visual.color),
+			"tint_amount": 0.6, "throb": 0.05})
+	_blob_mesh = SphereMesh.new()
+	_blob_mesh.radius = 0.5
+	_blob_mesh.height = 1.0
+	_blob_mesh.radial_segments = 16
+	_blob_mesh.rings = 8
+	_seg_mesh = CylinderMesh.new()
+	_seg_mesh.top_radius = 0.5
+	_seg_mesh.bottom_radius = 0.5
+	_seg_mesh.height = 1.0
+	_seg_mesh.radial_segments = 10
+	_seg_mesh.rings = 4
+	_seg_mesh.cap_top = false
+	_seg_mesh.cap_bottom = false
 	for r in data.resources:
 		_res_mats[r] = _mat(Color(data.resources[r].color), 2.5)
+	# Réseau : deux MultiMesh (nœuds, segments) dimensionnées pour la grille entière ;
+	# seules les `visible_instance_count` premières instances sont dessinées.
+	for mesh in [_blob_mesh, _seg_mesh]:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = mesh
+		mm.instance_count = world.width * world.height
+		mm.visible_instance_count = 0
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = _cord_mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+		_net_mm.append(mm)
 
-	_core_node = MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.42
-	sm.height = 0.5
-	_core_node.mesh = sm
-	_core_node.material_override = _mat(Color("#f6a4a0"), 2.0)
+	# Noyau : membrane translucide qui respire, nucléole émissif visible au travers.
+	_core_node = Node3D.new()
 	_core_node.position = _cell_pos(world.core) + Vector3(0, 0.2, 0)
+	var membrane := _org_instance(_blob_mesh, _org_material({"throb": 0.06, "glow": 0.22, "flux_default": 0.5}))
+	membrane.scale = Vector3(0.95, 0.6, 0.95)
+	_core_node.add_child(membrane)
+	var nucleus := MeshInstance3D.new()
+	var nm := SphereMesh.new()
+	nm.radius = 0.16
+	nm.height = 0.26
+	nucleus.mesh = nm
+	nucleus.material_override = _mat(Color("#ffb35a"), 1.6)
+	nucleus.position.y = 0.02
+	_core_node.add_child(nucleus)
 	var core_light := OmniLight3D.new()
 	core_light.light_color = Color("#ffb35a")
-	core_light.light_energy = 1.2
-	core_light.omni_range = 4.0
+	core_light.light_energy = 1.4
+	core_light.omni_range = 4.5
+	core_light.light_volumetric_fog_energy = 1.5
+	core_light.position.y = 0.35
 	_core_node.add_child(core_light)
 	add_child(_core_node)
 
-	_pseudopod = MeshInstance3D.new()
-	var ps := SphereMesh.new()
-	ps.radius = 0.22
-	ps.height = 0.44
-	_pseudopod.mesh = ps
-	_pseudopod.material_override = _mat(Color("#a8ff6a"), 3.0)
+	# Pseudopode : sonde bioluminescente (vert), seule source froide-vive de l'organisme.
+	_pseudopod = _org_instance(_blob_mesh, _org_material({"tint": Color("#a8ff6a"), "tint_amount": 0.85,
+		"glow": 1.6, "throb": 0.08}))
+	_pseudopod.scale = Vector3(0.4, 0.34, 0.4)
 	var pl := OmniLight3D.new()
 	pl.light_color = Color("#a8ff6a")
 	pl.light_energy = 0.9
@@ -425,10 +648,13 @@ func _build_actors() -> void:
 	add_child(_pseudopod)
 
 	_hover_node = MeshInstance3D.new()
-	var hb := BoxMesh.new()
-	hb.size = Vector3(1.0, 0.02, 1.0)
-	_hover_node.mesh = hb
-	_hover_node.material_override = _mat(Color("#38f0c0"), 1.0, 0.35)
+	var hp := PlaneMesh.new()
+	hp.size = Vector2(1.0, 1.0)
+	_hover_node.mesh = hp
+	var hm := ShaderMaterial.new()
+	hm.shader = HOVER_SHADER
+	_hover_node.material_override = hm
+	_hover_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_hover_node)
 
 
@@ -500,28 +726,23 @@ func _refresh_all() -> void:
 
 
 func _refresh_fog() -> void:
-	for i in _tiles.size():
-		var mi: MeshInstance3D = _tiles[i]
-		if mi != null:
-			mi.material_override = _tile_mats[world.terrain[i]] if world.revealed[i] == 1 else _fog_mat
+	# Les cases nouvellement révélées apparaissent en fondu (cf. _refresh_dynamic).
+	for i in _tile_slot:
+		if world.revealed[i] == 1 and _reveal[i] < 1.0:
+			_revealing[i] = true
 
 
 func _refresh_dynamic(delta: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
+	for i in _revealing.keys():
+		_reveal[i] = minf(1.0, _reveal[i] + delta / REVEAL_FADE_S)
+		var slot: Array = _tile_slot[i]
+		slot[0].set_instance_custom_data(slot[1], Color(_reveal[i], _edges[i], 0.0, 0.0))
+		if _reveal[i] >= 1.0:
+			_revealing.erase(i)
 	# Réseau colonisé : un nœud par case + un cordon vers son parent (largeur ∝ épaisseur,
 	# émission ∝ flux : les cordons qui transportent « s'allument »).
-	for i in world.network.size():
-		if world.network[i] == 1 and not _net_nodes.has(i):
-			_net_nodes[i] = _make_cord(i)
-			if _front_nodes.has(i):
-				_front_nodes[i].queue_free()
-				_front_nodes.erase(i)
-	for i in _net_nodes.keys():
-		if world.network[i] == 0:
-			_net_nodes[i].queue_free()
-			_net_nodes.erase(i)
-			continue
-		_update_cord(i, t)
+	_update_network()
 	# Ressources en transit (une perle par case, couleur de la ressource dominante)
 	for i in _buf_nodes.keys():
 		if not world.buffers.has(i):
@@ -548,24 +769,21 @@ func _refresh_dynamic(delta: float) -> void:
 		var bn: MeshInstance3D = _buf_nodes[i]
 		bn.material_override = _res_mats[best]
 		var c := Vector2i(i % world.width, i / world.width)
-		bn.position = _cell_pos(c) + Vector3(0, 0.22 + 0.04 * sin(t * 4.0 + i), 0)
-		bn.scale = Vector3.ONE * clampf(0.6 + 0.4 * tot, 0.6, 1.8)
+		bn.position = _cell_pos(c) + Vector3(0, 0.2 + 0.03 * sin(t * 4.0 + i), 0)
+		bn.scale = Vector3.ONE * clampf(0.5 + 0.35 * tot, 0.5, 1.5)
 	# Front de croissance (échelle = part payée)
 	var live := {}
 	for f in world.front:
 		var i := world.idx(f.cell)
 		live[i] = true
 		if not _front_nodes.has(i):
-			var mi := MeshInstance3D.new()
-			var b := BoxMesh.new()
-			b.size = Vector3(0.9, 0.08, 0.9)
-			mi.mesh = b
-			mi.material_override = _front_mat
-			mi.position = _cell_pos(f.cell) + Vector3(0, 0.04, 0)
+			# Front : voile de membrane qui s'étale à mesure que la case est payée.
+			var mi := _org_instance(_blob_mesh, _front_mat)
+			mi.position = _cell_pos(f.cell) + Vector3(0, 0.02, 0)
 			add_child(mi)
 			_front_nodes[i] = mi
 		var k := clampf(f.paid / f.cost, 0.05, 1.0)
-		_front_nodes[i].scale = Vector3(k, 1.0, k)
+		_front_nodes[i].scale = Vector3(0.95 * k, 0.07, 0.95 * k)
 	for i in _front_nodes.keys():
 		if not live.has(i) and world.network[i] == 0:
 			_front_nodes[i].queue_free()
@@ -574,87 +792,79 @@ func _refresh_dynamic(delta: float) -> void:
 	for i in world.units:
 		var u: Dictionary = world.units[i]
 		if not _unit_nodes.has(i):
-			var mi := MeshInstance3D.new()
-			var s := SphereMesh.new()
-			s.radius = 0.3
-			s.height = 0.45
-			mi.mesh = s
-			mi.material_override = _strain_mats[u.strain]
+			# Forme différenciée : même membrane, teinte et rythme propres (strains.json > visual).
+			var mi := _org_instance(_blob_mesh, _strain_mats[u.strain])
 			var uc := Vector2i(i % world.width, i / world.width)
 			var off := Vector3(0.25, 0.25, 0.25) if uc == world.core else Vector3(0, 0.25, 0)
 			mi.position = _cell_pos(uc) + off
 			add_child(mi)
 			_unit_nodes[i] = mi
-		var sc: float = clampf(u.progress, 0.2, 1.0) if u.state == "differentiating" else 1.0 + 0.06 * sin(t * 2.0 + i)
-		_unit_nodes[i].scale = Vector3.ONE * sc
-	# Noyau qui pulse, pseudopode interpolé
-	_core_node.scale = Vector3.ONE * (1.0 + 0.05 * sin(t * 1.3))
+		var sc: float = clampf(u.progress, 0.2, 1.0) if u.state == "differentiating" else 1.0
+		_unit_nodes[i].scale = Vector3(0.6, 0.5, 0.6) * sc
+	# Pseudopode interpolé (le noyau respire dans son shader)
 	var ptarget := _cell_pos(world.pseudopod) + Vector3(0, 0.3, 0)
 	_pseudopod.position = _pseudopod.position.lerp(ptarget, minf(1.0, delta * 14.0))
 	# Survol
 	_hover_node.visible = _hover_cell.x >= 0
 	if _hover_node.visible:
-		_hover_node.position = _cell_pos(_hover_cell) + Vector3(0, 0.02, 0)
+		_hover_node.position = _cell_pos(_hover_cell) + Vector3(0, 0.015, 0)
 
 
-func _make_cord(i: int) -> Node3D:
-	var root := Node3D.new()
-	var c := Vector2i(i % world.width, i / world.width)
-	root.position = _cell_pos(c)
-	var mat := _net_mat.duplicate() as StandardMaterial3D
-	var blob := MeshInstance3D.new()
-	var bm := CylinderMesh.new()
-	bm.top_radius = 0.22
-	bm.bottom_radius = 0.28
-	bm.height = 0.1
-	blob.mesh = bm
-	blob.material_override = mat
-	blob.position.y = 0.05
-	root.add_child(blob)
-	var seg := MeshInstance3D.new()
-	var sb := BoxMesh.new()
-	sb.size = Vector3(1, 0.08, 1)
-	seg.mesh = sb
-	seg.material_override = mat
-	seg.name = "Seg"
-	root.add_child(seg)
-	root.set_meta("mat", mat)
-	add_child(root)
-	return root
-
-
-func _update_cord(i: int, t: float) -> void:
-	var root: Node3D = _net_nodes[i]
-	var seg: MeshInstance3D = root.get_node("Seg")
-	var p: int = world.parent[i] if i < world.parent.size() else -1
-	var d: float = world.thickness[i]
-	var mat: StandardMaterial3D = root.get_meta("mat")
-	var flux := float(world.last_flux.get(i, 0.0))
-	mat.emission_energy_multiplier = 0.4 + 2.5 * clampf(flux, 0.0, 1.0) * (0.6 + 0.4 * sin(t * 6.0 - i * 0.7))
-	if p < 0 or world.links.get(i, []).has(Vector2i(p % world.width, p / world.width)):
-		seg.visible = false  # racine, ou passage par une gaine (le conduit est déjà dessiné)
-		return
-	seg.visible = true
-	var pc := Vector2i(p % world.width, p / world.width)
-	var a := Vector3(0, 0.05, 0)
-	var b := _cell_pos(pc) - root.position + Vector3(0, 0.05, 0)
-	var mid := (a + b) * 0.5
-	var len := a.distance_to(b)
-	var w := 0.1 + 0.12 * d
-	seg.position = mid
-	seg.scale = Vector3(w, 1.0 + 0.4 * d, len)
-	if len > 0.001:
-		seg.look_at(root.position + b, Vector3.UP if absf((b - a).normalized().y) < 0.99 else Vector3.RIGHT)
+## Réseau : un nœud par case (goutte aplatie) + un segment vers le parent. Tout est réécrit à
+## chaque image dans deux MultiMesh ; flux, phase et type de pièce vont dans INSTANCE_CUSTOM.
+func _update_network() -> void:
+	var blobs: MultiMesh = _net_mm[0]
+	var segs: MultiMesh = _net_mm[1]
+	var nb := 0
+	var ns := 0
+	for i in world.network.size():
+		if world.network[i] != 1:
+			continue
+		if _front_nodes.has(i):   # la case vient d'être colonisée : le front devient cordon
+			_front_nodes[i].queue_free()
+			_front_nodes.erase(i)
+		var c := Vector2i(i % world.width, i / world.width)
+		var pos := _cell_pos(c)
+		var d: float = world.thickness[i]
+		var flux := clampf(float(world.last_flux.get(i, 0.0)), 0.0, 1.0)
+		var ph := float(i) * 0.37
+		var w := 0.16 + 0.12 * d                  # largeur du cordon
+		var hgt := 0.55 * w                       # cordon aplati : il rampe sur la surface
+		blobs.set_instance_transform(nb, Transform3D(Basis.from_scale(Vector3(w * 0.98, hgt * 1.05, w * 0.98)),
+			pos + Vector3(0, hgt * 0.5, 0)))
+		blobs.set_instance_custom_data(nb, Color(flux * 0.5, ph, 0.0, 0.0))
+		nb += 1
+		var p: int = world.parent[i] if i < world.parent.size() else -1
+		if p < 0 or world.links.get(i, []).has(Vector2i(p % world.width, p / world.width)):
+			continue  # racine, ou passage par une gaine (le conduit est déjà dessiné)
+		var dir := _cell_pos(Vector2i(p % world.width, p / world.width)) - pos
+		if dir.length() < 0.001:
+			continue
+		var side := dir.cross(Vector3.UP)
+		side = side.normalized() if side.length() > 0.001 else Vector3.RIGHT
+		var up := side.cross(dir).normalized()
+		segs.set_instance_transform(ns, Transform3D(Basis(side * w, dir, up * hgt), pos + dir * 0.5 + Vector3(0, hgt * 0.5, 0)))
+		segs.set_instance_custom_data(ns, Color(flux, ph, 1.0, 0.0))
+		ns += 1
+	blobs.visible_instance_count = nb
+	segs.visible_instance_count = ns
 
 
 func _update_camera(delta: float) -> void:
 	var focus := _pseudopod.position
-	if _bot != null:
+	if _cam_focus_override != Vector3.INF:
+		focus = _cam_focus_override
+	elif _bot != null:
 		focus = _cell_pos(world.front[0].cell) if not world.front.is_empty() else _last_growth
 	_cam_target = _cam_target.lerp(focus, minf(1.0, delta * 3.0))
 	var offset := Vector3(0, 0.75, 0.66).normalized() * _cam_dist
 	_camera.position = _cam_target + offset
 	_camera.look_at(_cam_target)
+	# Plan de jeu net autour de la cible, flou progressif devant et derrière (maquette).
+	_cam_attrs.dof_blur_near_distance = maxf(_cam_dist - 6.0, 1.0)
+	_cam_attrs.dof_blur_near_transition = 4.0
+	_cam_attrs.dof_blur_far_distance = _cam_dist + 5.0
+	_cam_attrs.dof_blur_far_transition = 9.0
 
 
 func _update_hud(delta: float) -> void:
