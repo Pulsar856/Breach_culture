@@ -25,16 +25,13 @@ func build(room_offset: Vector2i, base_y: float, is_compat: bool) -> void:
 	_neon(Vector3(5.5, 4.6, 3.5), 3.4, true, false)
 	_neon(Vector3(13.5, 4.6, 8.5), 2.6, true, false)
 	_neon(Vector3(15.5, 4.9, 3.0), 1.8, false, true)   # celui-ci grésille
-	# Veilleuse de sortie de secours (vert) sur le mur du fond, au-dessus de la porte.
-	_exit_sign(Vector3(11.0, 1.45, 0.55))
-	# Appareils derrière le mur du fond (hors grille de jeu) : incubateur, écran d'analyseur.
-	_incubator(Vector3(4.5, 0.0, -1.0))
-	_analyzer(Vector3(17.5, 0.0, -0.9))
-	_fridge(Vector3(24.0, 0.0, 6.0))
-	# Voyants de veille sur les façades de placards (côté caméra des paillasses).
-	_led(Vector3(3.0, 0.35, 5.52), LED_GREEN, 0.0)
-	_led(Vector3(8.0, 0.35, 5.52), ALARM, 2.3)
-	_led(Vector3(12.0, 0.35, 10.52), LED_GREEN, 1.1)
+	# Les appareils eux-mêmes sont des sprites pixel art (pixel_decor.gd) ; ici, leurs lumières.
+	_glow(Vector3(11.0, 2.6, 0.2), Color("#2fd46a"), 0.9, 4.0)      # sortie de secours
+	_glow(Vector3(10.0, 1.2, 1.0), INCUBATOR, 1.8, 5.0)             # incubateur
+	_glow(Vector3(4.5, 1.6, 1.0), Color("#3ff0ff"), 1.4, 4.5)       # hotte 1
+	_glow(Vector3(19.5, 1.6, 1.0), Color("#3ff0ff"), 1.4, 4.5)      # hotte 2
+	_glow(Vector3(16.6, 1.6, 8.0), INCUBATOR, 1.2, 3.5)             # lampe de bureau
+	_glow(Vector3(1.5, 0.8, 1.2), Color("#ff4fb8"), 0.9, 3.5)       # bandeau LED magenta
 
 
 func _process(_delta: float) -> void:
@@ -83,12 +80,8 @@ func _box(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 
 
 func _neon(pos: Vector3, length: float, shadows: bool, flicker: bool) -> void:
-	# Réglette : carter sombre + tube émissif, suspendus par deux câbles fins.
-	_box(Vector3(length + 0.2, 0.08, 0.32), pos + Vector3(0, 0.07, 0), _metal(Color("#2b3038")))
+	# La réglette est hors champ (plafond) : seuls le cône et la flaque de lumière se voient.
 	var tube_mat := _emissive(NEON, 6.0)
-	_box(Vector3(length, 0.06, 0.1), pos, tube_mat)
-	for sx in [-0.5, 0.5]:
-		_box(Vector3(0.015, 1.6, 0.015), pos + Vector3(sx * length, 0.9, 0), _metal(Color("#5b6470")))
 	var spot := SpotLight3D.new()
 	spot.light_color = NEON
 	spot.light_energy = 3.2
@@ -122,6 +115,16 @@ func _neon(pos: Vector3, length: float, shadows: bool, flicker: bool) -> void:
 	add_child(cone)
 	if flicker:
 		_flicker.append({"light": spot, "mat": tube_mat, "base": spot.light_energy, "seed": pos.x})
+
+
+func _glow(pos: Vector3, color: Color, energy: float, rng: float) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = color
+	l.light_energy = energy
+	l.omni_range = rng
+	l.light_volumetric_fog_energy = 1.2
+	l.position = origin + pos
+	add_child(l)
 
 
 func _exit_sign(pos: Vector3) -> void:

@@ -13,9 +13,18 @@ uniform int pattern = 8;
 uniform vec4 base_color : source_color = vec4(0.5, 0.5, 0.5, 1.0);
 uniform float texel_density = 16.0;
 uniform float glow = 0.0;          // auto-éclairement léger : les substrats restent lisibles de nuit
-uniform vec4 fog_color : source_color = vec4(0.06, 0.075, 0.11, 1.0);
+uniform vec4 fog_color : source_color = vec4(0.20, 0.19, 0.38, 1.0);
+uniform float self_lit = 0.2;   // auto-éclairement des textures pixel art : couleurs de palette lisibles de nuit
 
-uniform bool use_custom = true;   // false hors MultiMesh (gaine, grille) : case révélée, sans bord
+uniform bool use_custom = true;
+// Textures pixel art (assets/pixel/tiles, 16 px par case). Si présentes, elles remplacent le
+// motif procédural de la face correspondante ; chants et brouillard de guerre restent gérés ici.
+uniform sampler2D top_tex : source_color, filter_nearest, repeat_enable;
+uniform sampler2D side_tex : source_color, filter_nearest, repeat_enable;
+uniform bool use_top_tex = false;
+uniform bool use_side_tex = false;
+uniform float top_variants = 1.0;   // variantes côte à côte dans top_tex, tirées par case
+uniform vec4 edge_color : source_color = vec4(0.25, 0.94, 1.0, 1.0);   // false hors MultiMesh (gaine, grille) : case révélée, sans bord
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -67,7 +76,23 @@ void fragment() {
 	int m = int(cell_state.y + 0.5);
 	float edge = top ? edge_texels(cuv, m) : 99.0;
 
-	if (pattern == 0) {
+	bool textured = (top && use_top_tex) || (!top && use_side_tex);
+	if (textured) {
+		if (top) {
+			float v = floor(h21(cell * 3.1 + 0.7) * top_variants);
+			col = texture(top_tex, vec2((cuv.x + v) / top_variants, cuv.y)).rgb;
+		} else {
+			col = texture(side_tex, vec2(fract(p.x), fract(p.y))).rgb;
+		}
+		rough = pattern == 3 || pattern == 5 ? 0.1 : 0.6;
+		spec = pattern == 3 || pattern == 5 ? 0.8 : 0.4;
+		metal = pattern == 2 ? 0.4 : 0.0;
+		emit = glow + self_lit;
+		if (top && (pattern == 1 || pattern == 2)) {
+			if (edge < 1.0) { col = edge_color.rgb; emit = max(emit, 0.4); }   // chant lumineux : lecture des niveaux
+			else if (edge < 2.0) col *= 0.6;
+		}
+	} else if (pattern == 0) {
 		// Dalles de vinyle : joint d'un texel, teinte par dalle, mouchetis discret.
 		float tint = h21(cell * 1.7) * 0.08 - 0.04;
 		col *= 1.0 + tint + (n2 - 0.5) * 0.08;
@@ -152,9 +177,11 @@ void fragment() {
 	// Brouillard de guerre : une case inconnue ne trahit ni son motif ni son éclat.
 	float r = clamp(cell_state.x, 0.0, 1.0);
 	vec3 fogc = fog_color.rgb * (0.9 + 0.2 * h21(floor(tx / 2.0)));
+	// Trame de dalles générique (identique pour tous les substrats) : l'espace se lit sans rien révéler.
+	if (top && min(min(cuv.x, 1.0 - cuv.x), min(cuv.y, 1.0 - cuv.y)) * texel_density < 1.0) fogc *= 0.72;
 	ALBEDO = mix(fogc, col, r);
 	ROUGHNESS = mix(1.0, rough, r);
 	METALLIC = metal * r;
 	SPECULAR = mix(0.1, spec, r);
-	EMISSION = col * emit * r;
+	EMISSION = col * emit * r + fogc * 0.5 * (1.0 - r);   // l'inconnu reste une pénombre lisible
 }

@@ -1,0 +1,266 @@
+{
+ "back_wall": {
+  "ax": 0,
+  "ay": 62,
+  "emit": true,
+  "h": 62,
+  "source": "generated",
+  "w": 384
+ },
+ "bin": {
+  "ax": 1,
+  "ay": 12,
+  "emit": false,
+  "h": 12,
+  "source": "generated",
+  "w": 10
+ },
+ "boxes": {
+  "ax": 0,
+  "ay": 16,
+  "emit": false,
+  "h": 16,
+  "source": "generated",
+  "w": 24
+ },
+ "cabinet_display": {
+  "ax": 0,
+  "ay": 48,
+  "emit": false,
+  "h": 48,
+  "source": "buch",
+  "w": 32
+ },
+ "cabinet_screen": {
+  "ax": 0,
+  "ay": 48,
+  "emit": false,
+  "h": 48,
+  "source": "buch",
+  "w": 32
+ },
+ "cart": {
+  "ax": 0,
+  "ay": 22,
+  "emit": true,
+  "h": 22,
+  "source": "generated",
+  "w": 22
+ },
+ "centrifuge": {
+  "ax": 0,
+  "ay": 10,
+  "emit": true,
+  "h": 10,
+  "source": "generated",
+  "w": 13
+ },
+ "cold_wall": {
+  "ax": 0,
+  "ay": 30,
+  "emit": true,
+  "h": 30,
+  "source": "generated",
+  "w": 384
+ },
+ "computer": {
+  "ax": 0,
+  "ay": 16,
+  "emit": false,
+  "h": 16,
+  "source": "facility",
+  "w": 16
+ },
+ "console_teal": {
+  "ax": 0,
+  "ay": 32,
+  "emit": false,
+  "h": 32,
+  "source": "warped",
+  "w": 32
+ },
+ "desk_lamp": {
+  "ax": 0,
+  "ay": 16,
+  "emit": true,
+  "h": 16,
+  "source": "generated",
+  "w": 10
+ },
+ "extinguisher": {
+  "ax": -4,
+  "ay": 13,
+  "emit": false,
+  "h": 10,
+  "source": "facility",
+  "w": 7
+ },
+ "freezer": {
+  "ax": 0,
+  "ay": 66,
+  "emit": true,
+  "h": 66,
+  "source": "generated",
+  "w": 16
+ },
+ "fume_hood": {
+  "ax": 0,
+  "ay": 57,
+  "emit": true,
+  "h": 57,
+  "source": "generated",
+  "w": 48
+ },
+ "gas_cyan": {
+  "ax": 0,
+  "ay": 27,
+  "emit": true,
+  "h": 27,
+  "source": "generated",
+  "w": 6
+ },
+ "gas_green": {
+  "ax": 0,
+  "ay": 27,
+  "emit": true,
+  "h": 27,
+  "source": "generated",
+  "w": 6
+ },
+ "gas_mag": {
+  "ax": 0,
+  "ay": 27,
+  "emit": true,
+  "h": 27,
+  "source": "generated",
+  "w": 6
+ },
+ "incubator": {
+  "ax": 0,
+  "ay": 51,
+  "emit": true,
+  "h": 51,
+  "source": "generated",
+  "w": 32
+ },
+ "microscope": {
+  "ax": 0,
+  "ay": 17,
+  "emit": true,
+  "h": 17,
+  "source": "generated",
+  "w": 9
+ },
+ "monitor": {
+  "ax": 0,
+  "ay": 14,
+  "emit": true,
+  "h": 14,
+  "source": "generated",
+  "w": 16
+ },
+ "monitor_mag": {
+  "ax": 0,
+  "ay": 14,
+  "emit": true,
+  "h": 14,
+  "source": "generated",
+  "w": 16
+ },
+ "notebook": {
+  "ax": 0,
+  "ay": 11,
+  "emit": false,
+  "h": 11,
+  "source": "generated",
+  "w": 19
+ },
+ "papers_a": {
+  "ax": -3,
+  "ay": 10,
+  "emit": false,
+  "h": 5,
+  "source": "facility",
+  "w": 7
+ },
+ "papers_b": {
+  "ax": -4,
+  "ay": 12,
+  "emit": false,
+  "h": 7,
+  "source": "facility",
+  "w": 9
+ },
+ "server_rack": {
+  "ax": 0,
+  "ay": 32,
+  "emit": false,
+  "h": 32,
+  "source": "warped",
+  "w": 32
+ },
+ "shelf_1": {
+  "ax": 0,
+  "ay": 59,
+  "emit": true,
+  "h": 59,
+  "source": "generated",
+  "w": 16
+ },
+ "shelf_2": {
+  "ax": 0,
+  "ay": 59,
+  "emit": true,
+  "h": 59,
+  "source": "generated",
+  "w": 32
+ },
+ "shelf_3": {
+  "ax": 0,
+  "ay": 59,
+  "emit": true,
+  "h": 59,
+  "source": "generated",
+  "w": 48
+ },
+ "stool": {
+  "ax": 0,
+  "ay": 13,
+  "emit": false,
+  "h": 14,
+  "source": "generated",
+  "w": 9
+ },
+ "tube_rack": {
+  "ax": 0,
+  "ay": 9,
+  "emit": true,
+  "h": 9,
+  "source": "generated",
+  "w": 16
+ },
+ "wall_monitor": {
+  "ax": -3,
+  "ay": 9,
+  "emit": false,
+  "h": 8,
+  "source": "facility",
+  "w": 11
+ },
+ "wall_vent": {
+  "ax": -9,
+  "ay": 8,
+  "emit": false,
+  "h": 7,
+  "source": "facility",
+  "w": 29
+ },
+ "warning_sign": {
+  "ax": -4,
+  "ay": 9,
+  "emit": false,
+  "h": 8,
+  "source": "facility",
+  "w": 9
+ }
+}

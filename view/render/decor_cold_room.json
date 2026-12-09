@@ -1,0 +1,24 @@
+{
+	"_doc": "Habillage pixel art de la chambre froide (étage). Même convention que decor_bench_room.json. Étage en gradin devant la salle du dessous : rien de haut sur les deux premières rangées (il masquerait le bas de la salle de paillasses).",
+	"backdrop": "cold_wall",
+	"props": [
+		{"s": "gas_cyan", "c": [7, 1], "dx": 4, "floor": true},
+		{"s": "gas_cyan", "c": [7, 1], "dx": 11, "floor": true},
+		{"s": "boxes", "c": [18, 1], "floor": true},
+		{"s": "bin", "c": [21, 1], "dx": 4, "floor": true},
+		{"s": "freezer", "c": [22, 4]},
+		{"s": "freezer", "c": [22, 5]},
+		{"s": "freezer", "c": [22, 6]},
+		{"s": "server_rack", "c": [20, 9]},
+		{"s": "shelf_2", "c": [1, 7]},
+		{"s": "cart", "c": [1, 10], "dx": -2},
+		{"s": "warning_sign", "c": [0, 5], "dy": -10},
+		{"s": "tube_rack", "c": [14, 2]},
+		{"s": "tube_rack", "c": [1, 3]},
+		{"s": "boxes", "c": [12, 6], "dx": 2},
+		{"s": "papers_b", "c": [15, 8]},
+		{"s": "gas_cyan", "c": [17, 10], "dx": 4, "floor": true},
+		{"s": "boxes", "c": [6, 10], "floor": true},
+		{"s": "stool", "c": [9, 4], "floor": true}
+	]
+}
