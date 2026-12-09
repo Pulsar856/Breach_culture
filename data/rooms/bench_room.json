@@ -8,12 +8,13 @@
     "S": "shelf",
     "A": "agar",
     "P": "paper",
-    "W": "condensation"
+    "W": "condensation",
+    "D": "duct"
   },
   "tiles": [
     "########################",
     "#......................#",
-    "#.BBBBBBBB....SSSS.....#",
+    "#.BBBBBBBB....SSSS....D#",
     "#.BBAABBBB....SPPS..W..#",
     "#.BBAABBBB....SSSS.....#",
     "#.BBBBBBBB.............#",
@@ -29,7 +30,7 @@
   "levels": [
     "000000000000000000000000",
     "000000000000000000000000",
-    "001111111100002222000000",
+    "001111111100002222000020",
     "001111111100002222000000",
     "001111111100002222000000",
     "001111111100000000000000",
@@ -42,9 +43,37 @@
     "000000000000000000000000",
     "000000000000000000000000"
   ],
-  "core": [4, 3],
+  "core": [
+    4,
+    3
+  ],
   "props": [
-    { "id": "petri_dish", "cell": [4, 3], "kind": "petri", "label": "loc:prop.petri_dish" },
-    { "id": "notebook", "cell": [15, 3], "kind": "notebook", "label": "loc:prop.notebook" }
+    {
+      "id": "petri_dish",
+      "cell": [
+        4,
+        3
+      ],
+      "kind": "petri",
+      "label": "loc:prop.petri_dish"
+    },
+    {
+      "id": "notebook",
+      "cell": [
+        15,
+        3
+      ],
+      "kind": "notebook",
+      "label": "loc:prop.notebook"
+    },
+    {
+      "id": "vent_bench",
+      "cell": [
+        22,
+        2
+      ],
+      "kind": "vent",
+      "label": "loc:prop.vent"
+    }
   ]
 }

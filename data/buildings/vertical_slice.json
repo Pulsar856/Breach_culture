@@ -1,0 +1,42 @@
+{
+  "id": "vertical_slice",
+  "name": "loc:building.vertical_slice",
+  "core_room": "bench_room",
+  "rooms": [
+    {
+      "room": "bench_room",
+      "offset": [
+        0,
+        0
+      ],
+      "floor": 0
+    },
+    {
+      "room": "cold_room",
+      "offset": [
+        0,
+        16
+      ],
+      "floor": 1
+    }
+  ],
+  "links": [
+    {
+      "kind": "duct",
+      "a": {
+        "room": "bench_room",
+        "cell": [
+          22,
+          2
+        ]
+      },
+      "b": {
+        "room": "cold_room",
+        "cell": [
+          1,
+          1
+        ]
+      }
+    }
+  ]
+}

@@ -37,7 +37,7 @@ static func bal(path: String) -> float:
 
 
 static func new_world(seed_value: int = 42) -> SimWorld:
-	return SimWorld.create(game_data(), "bench_room", seed_value)
+	return SimWorld.create(game_data(), str(game_data().bal("building")), seed_value)
 
 
 ## Exécute jusqu'à ce que `pred.call(w)` soit vrai ; renvoie le nombre de ticks ou -1.

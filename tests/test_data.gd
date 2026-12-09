@@ -4,7 +4,8 @@ extends TestCase
 func test_shipped_data_is_valid() -> void:
 	var d := GameData.load_from_dir("res://data")
 	check(d.is_valid(), "\n".join(d.errors))
-	check(d.rooms.has("bench_room"))
+	check(d.rooms.has("bench_room") and d.rooms.has("cold_room"))
+	check(d.buildings.has(str(d.bal("building"))))
 	eq(d.bal("tick_rate"), 10.0)
 
 

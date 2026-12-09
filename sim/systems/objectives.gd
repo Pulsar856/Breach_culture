@@ -31,6 +31,11 @@ static func is_met(w: SimWorld, o: Dictionary) -> bool:
 				if w.network[i] == 1 and w.level[i] == int(prm.level):
 					return true
 			return false
+		"reach_room":
+			for i in w.network.size():
+				if w.network[i] == 1 and w.room_of[i] >= 0 and w.rooms[w.room_of[i]].id == prm.room:
+					return true
+			return false
 		"accumulate":
 			return w.stocks.get(prm.resource, 0.0) >= float(prm.amount)
 		"network_size":

@@ -11,8 +11,15 @@ const PLAN := [
 	{"pioneer": [15, 9], "strain": "cellulolytic"},
 	{"goto": [14, 4]},
 	{"wait": "reach_shelf"},
+	{"goto": [22, 2]},            # bouche de la gaine (niveau 2)
+	{"goto": [2, 17]},            # chambre froide, à l'étage
+	{"mutate": "amylases"},
+	{"mutate": "psychrotolerance"},
+	{"goto": [19, 18]},           # milieu à l'amidon, sur étagère réfrigérée
+	{"pioneer": [19, 18], "strain": "amylolytic"},
+	{"wait": "digest_starch"},
 ]
-const MAX_TICKS := 30000  # 50 min de jeu
+const MAX_TICKS := 60000  # 100 min de jeu
 
 
 func _play(seed_value: int, ticks: int = MAX_TICKS) -> SimWorld:

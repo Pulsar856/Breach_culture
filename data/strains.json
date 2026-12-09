@@ -131,5 +131,33 @@
     "audio": {
       "note": 7
     }
+  },
+  {
+    "id": "amylolytic",
+    "name": "loc:strain.amylolytic",
+    "time": 30,
+    "produces": {
+      "resource": "glucose",
+      "amount": 2,
+      "period": 10
+    },
+    "env": {
+      "temperature": [
+        1,
+        3
+      ],
+      "humidity": [
+        1,
+        3
+      ]
+    },
+    "requires": "amylases",
+    "traits": [],
+    "visual": {
+      "color": "#ffe9a8"
+    },
+    "audio": {
+      "note": 9
+    }
   }
 ]

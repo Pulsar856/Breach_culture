@@ -1,5 +1,15 @@
 {
-  "agar": ["glycolytic", "reserve"],
-  "water": ["hydrophilic"],
-  "cellulose": ["cellulolytic"]
+  "agar": [
+    "glycolytic",
+    "reserve"
+  ],
+  "water": [
+    "hydrophilic"
+  ],
+  "cellulose": [
+    "cellulolytic"
+  ],
+  "starch": [
+    "amylolytic"
+  ]
 }

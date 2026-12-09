@@ -7,6 +7,6 @@ Aucune installation ni droit administrateur requis.
    (le programme n est pas signe numeriquement).
 3. Si l ecran reste noir ou si le jeu refuse de demarrer : lancer BreachCulture-rendu-simple.bat.
 
-Commandes : clic gauche = etendre le reseau ; Maj + clic = retracter une branche ; clic droit sur un substrat = poser une pionniere ;
+Commandes : clic gauche = etendre le reseau ; Maj + clic = retracter une branche ; E = passer une gaine (pseudopode) ; clic droit sur un substrat = poser une pionniere ;
 ZQSD ou fleches = pseudopode ; molette = zoom ; Espace = pause ; +/- = vitesse.
 Demo automatique : lancer BreachCulture.exe -- --autoplay depuis une invite de commandes.

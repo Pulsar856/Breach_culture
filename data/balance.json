@@ -15,7 +15,9 @@
     "initial_reveal_radius": 3,
     "climb_up_resource": "eps",
     "climb_up_amount": 1,
-    "retract_refund": 0.5
+    "retract_refund": 0.5,
+    "distance_cap": 16,
+    "duct_multiplier": 1.5
   },
   "pioneer": {
     "cost": 15.0
@@ -52,5 +54,6 @@
     "growth": 0.6,
     "decay": 0.05,
     "reroute_interval_ticks": 10
-  }
+  },
+  "building": "vertical_slice"
 }
