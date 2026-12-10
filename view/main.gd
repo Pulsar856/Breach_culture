@@ -369,7 +369,7 @@ func _build_environment() -> void:
 	# Pixel art : les textures sont déjà à leurs couleurs de palette. Mappage linéaire et ambiance
 	# violette assez forte pour qu'elles restent lisibles ; les lumières ajoutent les accents.
 	env.ambient_light_color = Color("#8c7ad8")
-	env.ambient_light_energy = 0.42
+	env.ambient_light_energy = 0.26
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
@@ -520,7 +520,7 @@ func _build_board() -> void:
 			_add_duct(Vector2i(i % world.width, i / world.width), other)
 	for r in world.rooms:
 		var rd: Dictionary = data.rooms[r.id]
-		if rd.has("light"):
+		if rd.has("light") and not _has_decor(r.id):   # salle habillée : lab_dressing fait la lumière
 			var lamp := OmniLight3D.new()
 			lamp.light_color = Color(rd.light.color)
 			lamp.light_energy = float(rd.light.energy)
@@ -530,11 +530,10 @@ func _build_board() -> void:
 			add_child(lamp)
 		for prop in data.rooms[r.id].get("props", []):
 			_add_prop(prop, r)
-		if r.id == data.buildings[building_id].core_room:
+		if _has_decor(r.id):
 			var dressing := LabDressing.new()
 			add_child(dressing)
-			dressing.build(r.offset, r.floor * FLOOR_H, _compat)
-		if _has_decor(r.id):
+			dressing.build(r.id, r.offset, r.floor * FLOOR_H, _compat)
 			var decor := PixelDecor.new()
 			add_child(decor)
 			var off: Vector2i = r.offset

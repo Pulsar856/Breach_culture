@@ -12,6 +12,10 @@ PALETTE = [
     # gélose, vert de veille, rouge d'alarme, papier, chair claire
     "b08f3a", "e9cf72", "fff1b0", "1f8a5a", "4dff9a", "a3283a", "ff4a5a", "a69c8c", "ded6c4",
     "e8407f", "ffc2dc",
+    # ajouts du redessin 32 px : verre/teal, violets profonds, lavande, bleu lune, carton
+    "0f2f3f", "174a5a", "1f6e78", "2fa0a0", "6fe0d0",
+    "2a1846", "3d2463", "5b3a8e", "7a5cc0", "b49af0",
+    "2b3f7a", "3f62a8", "7fb0e8", "c8d8ff", "8a4a28",
 ]
 
 

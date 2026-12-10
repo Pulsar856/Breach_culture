@@ -8,7 +8,8 @@ extends Node3D
 const SPRITES := "res://assets/pixel/sprites/"
 const MANIFEST := "res://assets/pixel/manifest.json"
 const LAYOUT_PPU := 16.0   # décalages dx/dy des JSON de placement : pixels à 16 px par case
-const NIGHT_TINT := Color(1.0, 0.97, 1.0)
+const SPRITE_SHADER := preload("res://view/render/pixel_sprite.gdshader")
+const SELF_LIT := 0.4      # auto-éclairement : lisibilité de nuit ; les lumières font le reste
 
 var _manifest: Dictionary = {}
 var _mats: Dictionary = {}
@@ -61,24 +62,19 @@ func _place(name: String, anchor: Vector3, basis: Basis, ppu: float, shadow: boo
 		add_child(sh)
 
 
-func _material(name: String, emit: bool) -> StandardMaterial3D:
+func _material(name: String, emit: bool) -> ShaderMaterial:
 	if _mats.has(name):
 		return _mats[name]
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = load(SPRITES + name + ".png")
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	mat.alpha_scissor_threshold = 0.5
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# Sprites non éclairés : leurs ombres et reflets sont dessinés (pixel art), une lumière 3D
-	# par-dessus les délave. Teinte de nuit commune, lumière propre via la texture d'émission.
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = NIGHT_TINT
+	# Sprite éclairé par les lumières de la scène via ses normales dessinées (pixel_sprite.gdshader) ;
+	# ombres et reflets propres sont dans le dessin, la lumière colorée module face par face.
+	var mat := ShaderMaterial.new()
+	mat.shader = SPRITE_SHADER
+	mat.set_shader_parameter("albedo_tex", load(SPRITES + name + ".png"))
+	mat.set_shader_parameter("normal_tex", load(SPRITES + name + "_n.png"))
+	mat.set_shader_parameter("self_lit", SELF_LIT)
 	if emit:
-		mat.emission_enabled = true
-		mat.emission = Color.WHITE
-		mat.emission_texture = load(SPRITES + name + "_emit.png")
-		mat.emission_energy_multiplier = 2.2
+		mat.set_shader_parameter("has_emit", true)
+		mat.set_shader_parameter("emit_tex", load(SPRITES + name + "_emit.png"))
 	_mats[name] = mat
 	return mat
 
