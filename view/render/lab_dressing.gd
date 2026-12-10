@@ -19,25 +19,75 @@ var _flicker: Array = []          # [{light, mat, base, seed}]
 var _blink: Array = []            # [{mat, period, phase}]
 
 
-func build(room_offset: Vector2i, base_y: float, is_compat: bool) -> void:
+func build(room_id: String, room_offset: Vector2i, base_y: float, is_compat: bool) -> void:
 	origin = Vector3(room_offset.x, base_y, room_offset.y)
 	compat = is_compat
-	# Néons suspendus au-dessus des deux paillasses et de l'étagère (z faible = fond de la salle).
+	match room_id:
+		"bench_room":
+			_bench_room()
+		"cold_room":
+			_cold_room()
+
+
+## Salle de départ : nuit violette, néons froids, appareils qui teintent leur voisinage.
+## Positions en cases locales ; y = hauteur. Les sprites (pixel_decor.gd) sont éclairés par
+## ces lumières via leurs normales dessinées : chaque appareil colore ce qui l'entoure.
+func _bench_room() -> void:
 	_neon(Vector3(5.5, 4.6, 3.5), 3.4, true, false, Color("#9fd8ff"))
-	_neon(Vector3(13.5, 4.6, 8.5), 2.6, true, false, Color("#b9a8ff"))
+	_neon(Vector3(13.5, 4.6, 8.5), 2.6, true, false, Color("#b49af0"))
 	_neon(Vector3(15.5, 4.9, 3.0), 1.8, false, true, Color("#7ff6ff"))   # celui-ci grésille
-	# Flaques de lumière colorée au sol (écrans, LED, reflets) : ce qui rend la nuit chatoyante.
-	_pool(Vector3(3.0, 3.2, 9.5), Color("#6c3fb0"), 6.0, 40.0)     # violet, coin bas gauche
-	_pool(Vector3(9.5, 3.2, 6.0), Color("#1e8fb8"), 5.0, 34.0)     # bleu, allée centrale
-	_pool(Vector3(20.0, 3.2, 9.0), Color("#c2459a"), 5.0, 34.0)    # magenta, près de l'étagère
-	_pool(Vector3(12.5, 3.2, 2.5), Color("#e8913e"), 3.0, 30.0)    # ambre, devant l'incubateur
-	# Les appareils eux-mêmes sont des sprites pixel art (pixel_decor.gd) ; ici, leurs lumières.
-	_glow(Vector3(11.0, 2.6, 0.2), Color("#2fd46a"), 0.9, 4.0)      # sortie de secours
-	_glow(Vector3(10.0, 1.2, 1.0), INCUBATOR, 1.8, 5.0)             # incubateur
-	_glow(Vector3(4.5, 1.6, 1.0), Color("#3ff0ff"), 1.4, 4.5)       # hotte 1
-	_glow(Vector3(19.5, 1.6, 1.0), Color("#3ff0ff"), 1.4, 4.5)      # hotte 2
-	_glow(Vector3(16.6, 1.6, 8.0), INCUBATOR, 1.2, 3.5)             # lampe de bureau
-	_glow(Vector3(1.5, 0.8, 1.2), Color("#ff4fb8"), 0.9, 3.5)       # bandeau LED magenta
+	# clair de lune par les fenêtres hautes (mur du fond, cases 6-8 et 21-23)
+	_moon_patch(Vector3(7.5, 3.4, -0.2), Color("#7fb0e8"), 4.0)
+	_moon_patch(Vector3(22.5, 3.4, -0.2), Color("#7fb0e8"), 3.0)
+	# flaques de couleur au sol : ce qui rend la nuit chatoyante
+	_pool(Vector3(2.5, 3.2, 10.0), Color("#7a5cc0"), 12.0, 42.0)    # violet, coin bas gauche
+	_pool(Vector3(9.5, 3.2, 6.5), Color("#2cc4e0"), 8.0, 34.0)     # bleu, allée centrale
+	_pool(Vector3(20.0, 3.2, 9.0), Color("#ff4fb8"), 8.0, 36.0)    # magenta, côté est
+	_pool(Vector3(10.0, 3.2, 2.2), Color("#e8913e"), 5.0, 28.0)    # ambre, devant l'incubateur
+	_pool(Vector3(17.5, 3.2, 11.5), Color("#2fa0a0"), 5.0, 30.0)   # teal, bas droite
+	# lumières propres des appareils (sprites émissifs)
+	_glow(Vector3(10.8, 2.6, 0.2), Color("#4dff9a"), 0.8, 3.5)      # sortie de secours
+	_glow(Vector3(10.0, 1.4, 1.2), INCUBATOR, 2.2, 5.0)             # incubateur
+	_glow(Vector3(4.5, 1.8, 1.2), Color("#3ff0ff"), 1.8, 4.5)       # hotte 1
+	_glow(Vector3(19.5, 1.8, 1.2), Color("#3ff0ff"), 1.8, 4.5)      # hotte 2
+	_glow(Vector3(6.8, 1.2, 1.2), Color("#2fa0a0"), 1.0, 3.0)       # analyseur
+	_glow(Vector3(13.0, 1.0, 1.2), Color("#4dff9a"), 0.7, 3.0)      # baie serveur
+	_glow(Vector3(16.8, 1.8, 1.2), Color("#6fe0d0"), 0.9, 3.0)      # vitrine
+	_glow(Vector3(7.5, 1.9, 2.6), Color("#3ff0ff"), 0.8, 2.5)       # écran paillasse 1
+	_glow(Vector3(11.5, 1.8, 7.6), Color("#ff4fb8"), 1.1, 3.0)      # écran magenta
+	_glow(Vector3(16.6, 1.8, 8.2), INCUBATOR, 1.4, 3.5)             # lampe de bureau
+	_glow(Vector3(1.5, 0.6, 1.3), Color("#ff4fb8"), 1.0, 3.5)       # bandeau LED magenta
+	_glow(Vector3(0.6, 1.8, 4.5), Color("#3ff0ff"), 0.8, 3.0)       # armoire à écrans
+	_glow(Vector3(23.0, 2.0, 4.5), Color("#3ff0ff"), 0.8, 3.0)      # congélateur −80
+
+
+## Chambre froide (étage) : bleu glacial, givre, évaporateur, touche magenta sur le rayonnage.
+func _cold_room() -> void:
+	_neon(Vector3(6.0, 4.6, 4.0), 3.0, true, false, Color("#c8d8ff"))
+	_neon(Vector3(16.0, 4.6, 6.0), 3.0, true, false, Color("#a8fbff"))
+	_neon(Vector3(21.0, 4.8, 3.0), 1.6, false, true, Color("#7ff6ff"))
+	_pool(Vector3(4.0, 3.2, 5.5), Color("#3f62a8"), 8.0, 40.0)     # bleu sur le givre
+	_pool(Vector3(12.5, 3.2, 9.0), Color("#6c3fb0"), 7.0, 38.0)    # violet
+	_pool(Vector3(19.5, 3.2, 9.0), Color("#c2459a"), 5.0, 30.0)    # magenta, rayonnage
+	_pool(Vector3(11.0, 3.2, 1.6), Color("#2cc4e0"), 5.0, 30.0)    # cyan, porte à lanières
+	_glow(Vector3(17.5, 1.2, 0.5), Color("#3ff0ff"), 1.6, 4.5)      # évaporateur
+	_glow(Vector3(6.5, 1.0, 0.5), Color("#3ff0ff"), 0.8, 2.5)       # afficheur de température
+	_glow(Vector3(22.5, 1.8, 5.0), Color("#a8fbff"), 1.2, 4.0)      # congélateurs
+	_glow(Vector3(9.0, 1.2, 9.5), Color("#c8d8ff"), 0.9, 3.0)       # dewars
+	_glow(Vector3(1.5, 1.6, 7.5), Color("#ff4fb8"), 0.8, 3.0)       # flacons luminescents
+
+
+## Clair de lune : projecteur bleuté incliné depuis une fenêtre du mur du fond.
+func _moon_patch(pos: Vector3, color: Color, energy: float) -> void:
+	var spot := SpotLight3D.new()
+	spot.light_color = color
+	spot.light_energy = energy
+	spot.spot_range = 9.0
+	spot.spot_angle = 26.0
+	spot.spot_attenuation = 1.2
+	spot.position = origin + pos
+	spot.rotation_degrees = Vector3(-58, 0, 0)
+	add_child(spot)
 
 
 func _process(_delta: float) -> void:
@@ -121,6 +171,7 @@ func _neon(pos: Vector3, length: float, shadows: bool, flicker: bool, color: Col
 	cone.scale = Vector3(length * 0.55, h, 1.3)
 	cone.position = origin + Vector3(pos.x, pos.y - 0.05 - h * 0.5, pos.z)
 	add_child(cone)
+	_motes(Vector3(pos.x, pos.y * 0.5, pos.z), Vector3(length * 0.5, pos.y * 0.45, 1.0), color)
 	if flicker:
 		_flicker.append({"light": spot, "mat": tube_mat, "base": spot.light_energy, "seed": pos.x})
 
@@ -203,3 +254,37 @@ func _led(pos: Vector3, color: Color, phase: float) -> void:
 	var m := _emissive(color, 1.0)
 	_box(Vector3(0.07, 0.07, 0.03), pos, m)
 	_blink.append({"mat": m, "period": 2.6, "phase": phase})
+
+
+## Poussière en suspension dans le cône d'un néon : points d'un pixel qui scintillent en dérivant.
+## CPUParticles3D : identique en Forward+ et en Compatibility (web), coût négligeable.
+func _motes(center: Vector3, extents: Vector3, color: Color) -> void:
+	var p := CPUParticles3D.new()
+	p.amount = 18
+	p.lifetime = 6.0
+	p.preprocess = 6.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = extents
+	p.direction = Vector3(0.3, 1.0, 0.0)
+	p.spread = 60.0
+	p.initial_velocity_min = 0.02
+	p.initial_velocity_max = 0.08
+	p.gravity = Vector3.ZERO
+	var q := QuadMesh.new()
+	q.size = Vector2(1.0, 1.0) / 32.0          # un pixel bas-résolution
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_color = color.lightened(0.4)
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	q.material = m
+	p.mesh = q
+	var ramp := Gradient.new()                  # apparaît, brille, s'éteint
+	ramp.set_color(0, Color(1, 1, 1, 0))
+	ramp.set_color(1, Color(1, 1, 1, 0))
+	ramp.add_point(0.3, Color(1.6, 1.6, 1.6, 1))
+	ramp.add_point(0.6, Color(1, 1, 1, 0.5))
+	p.color_ramp = ramp
+	p.position = origin + center
+	add_child(p)
