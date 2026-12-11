@@ -3,7 +3,7 @@ name: build
 # Exports Windows (zip autonome) et Web (navigateur, rendu dégradé).
 # - Sur chaque PR : artefacts téléchargeables depuis l'onglet Actions.
 # - Sur main : Release "latest" mise à jour + déploiement Netlify de l'export web.
-#   Netlify : secret NETLIFY_AUTH_TOKEN (sinon l'étape est sautée). Site visé :
+#   Netlify : secret NETLIFY_AUTH_TOKEN, ou à défaut LABO_GAME_SECRET (sinon l'étape est sautée). Site visé :
 #   secret NETLIFY_SITE_ID s'il existe, sinon le site nommé NETLIFY_SITE_NAME
 #   (variable, défaut breach-culture-jeu), créé au premier déploiement.
 #   GitHub Pages (optionnel) : variable de dépôt ENABLE_PAGES=true
@@ -72,7 +72,7 @@ jobs:
     needs: export
     runs-on: ubuntu-latest
     env:
-      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN || secrets.LABO_GAME_SECRET }}
       NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
       SITE_NAME: ${{ vars.NETLIFY_SITE_NAME || 'breach-culture-jeu' }}
     steps:
