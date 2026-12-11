@@ -2,8 +2,12 @@ name: build
 
 # Exports Windows (zip autonome) et Web (navigateur, rendu dégradé).
 # - Sur chaque PR : artefacts téléchargeables depuis l'onglet Actions.
-# - Sur main : Release "latest" mise à jour + déploiement GitHub Pages
-#   (prérequis, une seule fois : Settings > Pages > Source = "GitHub Actions").
+# - Sur main : Release "latest" mise à jour + déploiement Netlify de l'export web.
+#   Netlify : secret NETLIFY_AUTH_TOKEN (sinon l'étape est sautée). Site visé :
+#   secret NETLIFY_SITE_ID s'il existe, sinon le site nommé NETLIFY_SITE_NAME
+#   (variable, défaut breach-culture-jeu), créé au premier déploiement.
+#   GitHub Pages (optionnel) : variable de dépôt ENABLE_PAGES=true
+#   et Settings > Pages > Source = "GitHub Actions".
 
 on:
   push:
@@ -50,7 +54,7 @@ jobs:
           name: BreachCulture-web
           path: export/web/
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && vars.ENABLE_PAGES == 'true'
         with:
           path: export/web
       - name: Publish release "latest"
@@ -63,8 +67,38 @@ jobs:
             --title "Dernière version (main)" \
             --notes "Build automatique de main ($GITHUB_SHA). Télécharger le zip, extraire, lancer BreachCulture.exe."
 
-  pages:
+  netlify:
     if: github.ref == 'refs/heads/main'
+    needs: export
+    runs-on: ubuntu-latest
+    env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+      SITE_NAME: ${{ vars.NETLIFY_SITE_NAME || 'breach-culture-jeu' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: BreachCulture-web
+          path: site
+      - name: Deploy to Netlify (production)
+        run: |
+          if [ -z "$NETLIFY_AUTH_TOKEN" ]; then
+            echo "::notice::Secret NETLIFY_AUTH_TOKEN absent : déploiement Netlify sauté."
+            exit 0
+          fi
+          NL="npx --yes netlify-cli@latest"
+          ARGS=(deploy --prod --no-build --dir site --auth "$NETLIFY_AUTH_TOKEN" --message "main ${GITHUB_SHA::7}" --json)
+          if [ -n "$NETLIFY_SITE_ID" ]; then
+            $NL "${ARGS[@]}" --site "$NETLIFY_SITE_ID" > deploy.json
+          elif ! $NL "${ARGS[@]}" --site "$SITE_NAME" > deploy.json; then
+            echo "Site $SITE_NAME introuvable : création."
+            $NL "${ARGS[@]}" --site-name "$SITE_NAME" > deploy.json
+          fi
+          URL=$(jq -r '.url // empty' deploy.json 2>/dev/null || true)
+          echo "Déployé : ${URL:-voir le tableau de bord Netlify}" >> "$GITHUB_STEP_SUMMARY"
+
+  pages:
+    if: github.ref == 'refs/heads/main' && vars.ENABLE_PAGES == 'true'
     needs: export
     runs-on: ubuntu-latest
     permissions:
